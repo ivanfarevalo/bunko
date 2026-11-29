@@ -112,6 +112,36 @@ easy to read and change.
 - **Released 0.3.0** on 2026-11-26: on PyPI (`uvx bunko`), and as a GitHub
   release with `bunko.pyz` and the `install.sh` one-liner.
 
+## Phase 5: A companion for AI agents (in progress, from 2026-11-26)
+
+**Why.** Agents write plans and reports into the folders Bunko serves. Bunko
+should hand out links to them, and help agents write reports worth reading.
+
+**Delivered so far (unreleased):**
+
+- `bunko link PATH` and `bunko servers`: each running server records its
+  folder and URL, so a link to any file can be printed.
+- `bunko report` and the `/report` skill (design: [Report design](Report-Design.md)).
+  - Settings at user and project level, changed by command or conversation.
+  - Six kinds with audiences, plus presets; simple, project, and experiment
+    layouts; house and brief themes. Every figure with media expands into a
+    resizable overlay.
+  - `check --fix`, and `bunko skill install` for Claude Code and Codex.
+- The overlay video player now owns its media folder (a folder picker or a
+  typed path), so reports embed it with two calls and Bunko needs no media
+  logic. Checked: Bunko serves DVC-symlinked media with correct types.
+- Fixes found along the way:
+  - Symlinks are served with the type their own name implies.
+  - A slow first load of places can no longer undo a new favorite.
+  - The Biome hook now covers every front-end file.
+
+**Learned.** A race in a test is worth reproducing before calling it flaky:
+the "flaky" favorites test was a real stale-overwrite bug. And a test meant to
+reproduce a bug has to fail without the fix first.
+
+**Next.** Set up `/report` for daily use and try it on real work, then
+`bundle`, the Reports sidebar section, and the Claude Code plugin.
+
 ## What comes next
 
 See the [Roadmap](Roadmap.md) for the next phases: a companion for AI agents,

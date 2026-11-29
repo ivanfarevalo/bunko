@@ -24,7 +24,8 @@ the [README](../README.md) covers installing and launching.
   books" in Japanese) on 2026-11-24.
 - Released 0.3.0 on 2026-11-26: `uvx bunko`, `uv tool install bunko`, or the
   `install.sh` one-liner.
-- Next up: the companion for AI agents.
+- In progress: the companion for AI agents: `bunko link` and `/report` are
+  built (unreleased). See [Phases](Phases.md#phase-5-a-companion-for-ai-agents-in-progress-from-2026-11-26).
 
 ## Keeping the wiki current
 
