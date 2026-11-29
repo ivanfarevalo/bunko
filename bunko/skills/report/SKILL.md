@@ -18,6 +18,15 @@ Run `bunko report config show`.
   prefer a root inside the folder it serves, so reports get a link. Ask the
   user to confirm or adjust in one question, then save with
   `bunko report init --root … --layout … --theme …`.
+- On that first run, also read the user's agent instructions: the global ones
+  (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) and the current project's
+  (`CLAUDE.md`, `AGENTS.md`). Look only for instructions about reports and
+  documents that would compete with this skill, such as a stylesheet to
+  inline, a fixed report file name, or where reports are saved. If you find
+  any, show the user the passage and a suggested replacement that points to
+  `/report` instead, and carry over anything worth keeping into the Bunko
+  settings (a kind, a layout, guidelines). Change the file only if they say
+  yes. Leave everything else in those files alone.
 - **Keep every settings change in Bunko, never only in this conversation.**
   When the user asks for a change ("put write-ups in notes/", "add a kind for
   weekly updates", "use system fonts"), confirm it, then save it with

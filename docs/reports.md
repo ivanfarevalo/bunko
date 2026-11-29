@@ -25,7 +25,10 @@ Then, in an agent session, type `/report`, or ask for a write-up, status
 update, proposal, or review. The agent does the following:
 
 1. **Checks your settings.** The first time, it proposes where reports go,
-   which layout, and which theme, and saves your answers.
+   which layout, and which theme, and saves your answers. It also looks for
+   report instructions in your `CLAUDE.md` or `AGENTS.md` that would compete
+   with the skill, and offers a replacement. It changes nothing without your
+   yes.
 2. **Picks a kind of report,** or asks you, and can add a new kind.
 3. **Finds or creates the workspace and the file.** If a report with that
    title exists, it updates that one rather than making a second.

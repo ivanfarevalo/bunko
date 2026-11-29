@@ -10,6 +10,8 @@
   The built-in house theme has a side table of contents, light and dark modes,
   an expandable embedded-player frame, and a collapsed "How this was made"
   panel. See docs/reports.md.
+- On its first run, `/report` offers to replace report instructions in
+  `CLAUDE.md` or `AGENTS.md` that would compete with it, with your approval.
 - **Report defaults, polished.**
   - **Kinds:** six (results, write-up, explainer, status, proposal, review),
     each with an audience. Presets add comparison, postmortem, and runbook.
