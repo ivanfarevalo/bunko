@@ -21,23 +21,22 @@ Install the skill once:
 bunko skill install          # Claude Code (~/.claude/skills) and Codex (~/.codex/prompts)
 ```
 
-Then, in an agent session, type `/report`, or ask for a write-up. The agent
-does the following:
+Then, in an agent session, type `/report`, or ask for a write-up, status
+update, proposal, or review. The agent does the following:
 
 1. **Checks your settings.** The first time, it proposes where reports go,
    which layout, and which theme, and saves your answers.
-2. **Picks a kind of report:** results, write-up, explainer, or one of yours.
-   If none fits, it asks, and can add a new kind for you.
+2. **Picks a kind of report,** or asks you, and can add a new kind.
 3. **Finds or creates the workspace and the file.** If a report with that
    title exists, it updates that one rather than making a second.
 4. **Gives you the Bunko link right away,** so you can watch the report fill
    in.
-5. **Writes it, checks it with `bunko report check`, and fixes what the check
-   finds.**
+5. **Writes it, following your guidelines.** Then it checks it with
+   `bunko report check` and fixes what the check finds.
 
 You can change any setting by asking: "put write-ups in notes/", "add a kind
-for weekly status updates", "use my theme". The agent saves the change with
-the commands below, so it applies to every later session and every agent.
+for weekly updates", "use system fonts". The agent saves the change with the
+commands below, so it applies to every later session and every agent.
 
 ## Settings
 
@@ -53,80 +52,122 @@ Settings come in two levels, as with Git:
 | `root` | `~/reports` | Where new workspaces are created. In a project file, a relative path is relative to the project. |
 | `layout` | `simple` | How new workspaces are laid out |
 | `theme` | `house` | How reports look |
-| `kinds` | results, write-up, explainer | Types of report, merged by name across the levels |
-| `layouts` | simple, experiment | Workspace layouts, merged by name |
+| `fonts` | `web` | `web` loads the theme's fonts from Google Fonts; `system` uses only fonts already on the reader's computer |
+| `guidelines` | well organized, visual, interactive where it helps | Guidelines for every report, ahead of the layout's and the kind's |
+| `kinds` | six, see below | Types of report, merged by name across the levels |
+| `layouts` | simple, project, experiment | Workspace layouts, merged by name |
 
 Change them with the commands (add `--project` for the project level), or edit
-the JSON. A project can remove a kind by setting it to `null`.
+the JSON. A project can remove a kind or layout by setting it to `null`.
 
 ## Kinds
 
-A kind is a type of report, defined by:
+| Kind | For | Audience | Builder |
+|---|---|---|---|
+| **results** | What was measured, the numbers, and what they mean | the team | yes |
+| **write-up** | A working session: what was decided and done, and why | the team, and you later | no |
+| **explainer** | How something works, taught like a lesson | a smart newcomer | no |
+| **status** | Progress, next steps, and blockers, on one page | a manager or stakeholder | no |
+| **proposal** | The case for a decision: the problem, options, and a recommendation | the people deciding | no |
+| **review** | Walking through examples (clips, failures, labels) and what they show | the team | yes |
+
+**Presets** are ready-made kinds that aren't on until you add them:
+`comparison` (options scored against criteria), `postmortem` (what went
+wrong, why, and what will prevent it, without blame), and `runbook` (step-by-step
+instructions for a task or a known problem). See them with
+`bunko report kind presets`.
+
+A kind is defined by:
 
 | Field | Purpose |
 |---|---|
 | `description` | One line. The agent picks kinds by it. |
-| `guidance` | Free text for the agent: tone, length, interactivity, what to lead with |
+| `audience` | Who reads it, which sets the tone and depth |
+| `guidelines` | Free text for the agent: what to lead with, length, visuals, interactivity |
 | `sections` | The outline a new report starts with |
 | `file` | File name pattern, with `{slug}`, `{date}`, and `{kind}`. Default `{slug}.html`, from the title. |
 | `place` | The folder inside the workspace. Default: the layout decides. |
-| `builder` | Whether the report is built from data by a script. See [below](#reports-built-from-data). |
-| `theme` | A theme for this kind only |
+| `builder` | Whether a script builds the report from data. See [below](#reports-built-from-data). |
+| `theme` | A theme for this kind only. Status uses `brief`. |
 
 ```bash
-bunko report kind add status --description "Weekly status for a manager" \
-  --guidance "One page, plain language" --sections "Done,Next,Risks" --place notes
+bunko report kind add oncall --preset runbook --audience "whoever is on call"
+bunko report kind add weekly --description "Weekly status for my manager" \
+  --guidelines "One page, plain language" --sections "Done,Next,Risks" --theme brief
 ```
 
 ## Workspaces and layouts
 
-A workspace is the folder for one piece of work: an experiment, a project, a
-client, a topic. A layout says how workspaces are named and arranged:
+A workspace is the folder for one piece of work. A layout is its starting
+point: how it's named, the folders and files it begins with, and where each
+kind of report goes. Agents add files and folders as the work needs them, and
+you can rearrange freely.
 
-| Layout | Folder | Inside |
-|---|---|---|
-| `simple` | `{slug}` | The reports |
-| `experiment` | `{date}_{slug}` | `src/`, `configs/`, `data/`, `runs/`, `results/`, `report/`, `notes/`. Results reports go at the top, write-ups in `notes/`, the rest in `report/`. |
+| Layout | Folder | Starts with | Reports | Builders | Report files |
+|---|---|---|---|---|---|
+| **simple** | `{slug}` | `README.md`, `data/` | top level | `build/` | `data/<report>/` |
+| **project** | `{slug}` | `README.md`, `reports/`, `notes/`, `data/` | `reports/`; write-ups in `notes/` | `reports/build/` | `reports/data/<report>/` |
+| **experiment** | `{date}_{slug}` | `README.md`, `src/`, `configs/`, `data/`, `runs/`, `results/`, `report/`, `notes/` | `report/`; write-ups in `notes/` | `report/build/` | `report/data/<report>/` |
+
+Each layout also has guidelines for the agent. For example, the experiment
+layout asks it to:
+- keep the README's status and headline result current;
+- save plans as `PLAN.md` and notes in `notes/`;
+- give every run a `runs/<name>/run.json`.
 
 `bunko report new` uses the workspace you're in when the working folder is
 inside the root. Otherwise you name one with `--workspace`. An existing folder
 whose name ends with the name's slug is reused, so `gate tuning` finds
 `20261128_gate-tuning`. A path works too.
 
+Save a variation as your own layout, leaving the original untouched:
+
 ```bash
-bunko report layout add client --folder "{slug}" --subdirs "deliverables,notes" --place "*=deliverables"
-bunko report layout use client
+bunko report layout add mine --from experiment --data report/assets --guidelines "…"
+bunko report layout use mine
 ```
 
 ## Themes
+
+| Theme | Look |
+|---|---|
+| **house** | A side table of contents and room for long reports. The default. |
+| **brief** | One column, no side contents, a compact header. One printed page for short reports. |
+
+Both have light and dark modes, with a switch on the page, and print cleanly
+with Print → Save as PDF. Under the title, a byline shows the report's status
+(**Draft** or **Final**, from `<meta name="bunko:status">`) and when it was
+last updated. The house building blocks:
+
+| Block | Use |
+|---|---|
+| `.takeaway`, `.note`, `.warn`, `.good`, `.bad`, `.analogy` | Callouts; the first `<b>` is the label |
+| `table.data` inside `.scroll` | Data tables. Columns sort on click, and `td.num` right-aligns numbers. |
+| `figure` with `figcaption`; `figure.pair` | Figures. Any figure with an image, video, chart, or embedded page gets **expand** (a large overlay with side handles for the width) and **open in its own tab**. Add `no-frame` to opt out. |
+| `figure.player` | An embedded player, with the same frame |
+| `pre` | Code blocks, with a copy button |
+
+The semantic colors are `--good`, `--info`, `--warn`, `--bad`, and `--neutral`.
 
 A theme is a folder of plain files:
 
 | File | Holds |
 |---|---|
-| `template.html` | The page, with `{{title}}`, `{{kicker}}`, `{{summary}}`, `{{contents}}`, `{{sections}}`, `{{provenance}}`, `{{meta}}`, `{{style}}`, `{{script}}` |
+| `template.html` | The page, with `{{title}}`, `{{kicker}}`, `{{summary}}`, `{{contents}}`, `{{sections}}`, `{{provenance}}`, `{{meta}}`, `{{style}}`, `{{script}}`, and `{{fonts}}` |
 | `section.html`, `contents-item.html`, `provenance.html` | The repeated pieces |
-| `style.css` | Inlined into each report |
-| `script.js` | Optional; inlined |
+| `style.css`, `script.js` | Inlined into each report |
+| `fonts.html` | The web-font link, left out when `fonts` is `system` |
+| `theme.json` | Optional. `{"extends": "house"}` adds this theme's `style.css` and `script.js` to house's, instead of replacing them. That's how brief works. |
 
-The built-in **house** theme has a side table of contents, light and dark
-modes, and building blocks for reports:
-- `.takeaway` and `.analogy` boxes;
-- `table.data` inside `.scroll` for wide tables;
-- figures and charts;
-- `figure.player`, an embedded player that expands into a large overlay with
-  an adjustable width.
-
-Its semantic colors are `--good`, `--info`, `--warn`, `--bad`, and `--neutral`.
+A theme can leave out any file and use house's instead.
 
 ```bash
-bunko report theme new mine          # copy the house theme into ~/.config/bunko/themes/mine
+bunko report theme new mine --from house    # copy into ~/.config/bunko/themes/mine
 bunko report theme use mine
 ```
 
-A theme can leave out any file and use the house theme's instead. Themes are
-found in the project's `.bunko/themes/`, then `~/.config/bunko/themes/`, then
-the built-in ones.
+Themes are found in the project's `.bunko/themes/`, then
+`~/.config/bunko/themes/`, then the built-in ones.
 
 ## Commands
 
@@ -134,29 +175,30 @@ Every command prints JSON.
 
 | Command | Does |
 |---|---|
-| `bunko report init [--root R] [--layout L] [--theme T]` | First-time setup |
-| `bunko report config show` / `config set KEY VALUE` | Read or change `root`, `layout`, `theme` |
-| `bunko report kind list\|add\|edit\|remove` | Manage kinds |
+| `bunko report init [--root R] [--layout L] [--theme T] [--fonts F]` | First-time setup |
+| `bunko report config show` / `config set KEY VALUE` | Read or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
+| `bunko report kind list\|presets\|add\|edit\|remove` | Manage kinds |
 | `bunko report layout list\|add\|edit\|remove\|use` | Manage layouts |
 | `bunko report theme list\|new\|use` | Manage themes |
-| `bunko report new KIND "Title" [--workspace W]` | Find or create the workspace and report, never overwriting one. Prints the paths, the kind's guidance, and the Bunko link. |
+| `bunko report new KIND "Title" [--workspace W]` | Find or create the workspace and report, never overwriting one. Prints the paths, the guidelines and audience, the report's data folder, and the Bunko link. |
 | `bunko report list [WORKSPACE]` | The reports in a workspace, newest first |
 | `bunko report check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
 | `bunko report render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
 
-Every report carries `<meta name="bunko:…">` tags (kind, workspace, created,
-updated), which `list` reads. It also has a collapsed "How this was made"
-panel at the end.
+Every report carries `<meta name="bunko:…">` tags (kind, workspace, status,
+created, updated), which `list` and the byline read. It also has a collapsed
+"How this was made" panel at the end.
 
 ## Reports built from data
 
-Kinds with `builder` set, such as results, get a script next to the report
-(`report/build_<name>.py` in the experiment layout). The script reads your
-results, makes the tables and figures, and renders the page through
-`bunko report render`, so the report can be rebuilt whenever the data changes:
+Kinds with `builder` set, such as results and review, get a script in the
+layout's builders folder (`report/build/<name>.py` in the experiment layout).
+The script reads your data, makes the tables and figures, and renders the page
+through `bunko report render`. Its paths are relative to itself, so the
+workspace can move. Rerun it whenever the data changes:
 
 ```bash
-python3 report/build_speed_vs_accuracy.py
+python3 report/build/speed_vs_accuracy.py
 ```
 
 For these reports, edit the script, not the HTML. The next build replaces the

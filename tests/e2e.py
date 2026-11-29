@@ -1133,7 +1133,7 @@ with sync_playwright() as p:
     )
     check(
         "every section is in the contents",
-        report.locator("nav.toc a").count() == report.locator("section.lesson").count() == 4,
+        report.locator("nav.toc a").count() == report.locator("section.lesson").count() == 6,
     )
     check(
         "provenance starts collapsed",
@@ -1153,6 +1153,39 @@ with sync_playwright() as p:
     )
     check("no script errors from disk", not disk_errors, disk_errors)
     disk.close()
+
+    showcase = demo / "reports" / "showcase" / "showcase.html"
+    subprocess.run(
+        [sys.executable, "tests/report_showcase.py", str(showcase)],
+        cwd=repo,
+        env=ENV,
+        check=True,
+        capture_output=True,
+    )
+    page.goto(f"{base}/#/reports/showcase/showcase.html")
+    shown = page.frame_locator("iframe.page-frame")
+    shown.locator("header .byline .status").wait_for()
+    check(
+        "byline shows the status and date",
+        shown.locator("header .byline").inner_text().startswith("DRAFT"),
+    )
+    header = shown.locator("table.data th").nth(1)
+    header.click()
+    header.click()
+    order = shown.locator("table.data tbody td:first-child").all_inner_texts()
+    check("data tables sort by a column", order == ["indoor", "outdoor", "night"], order)
+    check("figures with media become frames", shown.locator("figure.frame").count() == 2)
+    picture = shown.locator("figure.frame").nth(1)
+    picture.hover()
+    picture.locator("[data-pf=expand]").click()
+    check("a figure expands in place", shown.locator("figure.expanded").count() == 1)
+    shown.locator("figure.expanded [data-pf=expand]").click()
+    check("and shrinks back", shown.locator("figure.expanded").count() == 0)
+    shown.locator(".theme-switch").click()
+    flipped = shown.locator("html").get_attribute("data-theme")
+    check("the report has its own light/dark switch", flipped in ("light", "dark"), flipped)
+    check("code blocks get a copy button", shown.locator("pre .copy").count() == 1)
+    snap(page, "27-report-showcase")
 
     # Console noise that the deliberately broken fixtures cause on purpose.
     # The malicious fixtures try a frame escape and inline handlers; the browser

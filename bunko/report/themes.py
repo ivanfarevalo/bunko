@@ -11,6 +11,7 @@ Themes are found by name in the project's .bunko/themes/, then
 
 from __future__ import annotations
 
+import json
 import os
 import pkgutil
 import re
@@ -20,7 +21,7 @@ from html import escape
 from ..storage import config_dir
 from .config import ConfigError, Settings
 
-BUILT_IN = ("house",)
+BUILT_IN = ("house", "brief")
 FILES = (
     "template.html",
     "section.html",
@@ -28,7 +29,13 @@ FILES = (
     "provenance.html",
     "style.css",
     "script.js",
+    "fonts.html",
+    "theme.json",
 )
+STACKED = (
+    "style.css",
+    "script.js",
+)  # a theme that extends another adds to these instead of replacing them
 PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
@@ -77,40 +84,60 @@ def available(settings: Settings) -> list:
 class Theme:
     def __init__(self, name: str, settings: Settings):
         self.name = name
+        self.settings = settings
         self.folder = locate(name, settings)
+        manifest = self.own("theme.json")
+        self.manifest = json.loads(manifest) if manifest else {}
 
-    def file(self, filename: str) -> str:
+    def own(self, filename: str) -> str | None:
+        """This theme's own copy of a file, without falling back to another theme."""
         if self.folder:
             path = os.path.join(self.folder, filename)
-            if os.path.isfile(path):
-                with open(path, encoding="utf-8") as handle:
-                    return handle.read()
-        builtin = _built_in("house" if self.folder else self.name, filename)
-        return builtin if builtin is not None else ""
+            if not os.path.isfile(path):
+                return None
+            with open(path, encoding="utf-8") as handle:
+                return handle.read()
+        return _built_in(self.name, filename)
+
+    @property
+    def parent(self):
+        """The theme named in theme.json's "extends", or house, for any file this theme leaves out."""
+        name = self.manifest.get("extends") or ("house" if self.name != "house" else None)
+        return Theme(name, self.settings) if name and name != self.name else None
+
+    def file(self, filename: str) -> str:
+        own = self.own(filename)
+        parent = self.parent
+        if filename in STACKED and self.manifest.get("extends") and parent:
+            return parent.file(filename) + "\n" + (own or "")
+        if own is not None:
+            return own
+        return parent.file(filename) if parent else ""
 
     def render(self, spec: dict) -> str:
         """A complete page from a spec: title, kicker, summary, sections, meta, provenance."""
-        sections = spec.get("sections", [])
         used = set()
         contents, bodies = [], []
-        for number, section in enumerate(sections):
+        for index, section in enumerate(spec.get("sections", []), 1):
             section_id = section.get("id") or unique(slugify(section["title"]), used)
             used.add(section_id)
             values = {
                 "id": escape(section_id),
-                "number": f"{number:02d}",
-                "label": escape(section.get("label") or f"Part {number:02d}"),
+                "number": f"{index:02d}",
+                "label": escape(section.get("label") or f"{index:02d}"),
                 "title": escape(section["title"]),
                 "body": section.get("body", ""),
             }
             contents.append(fill(self.file("contents-item.html"), values).strip())
             bodies.append(fill(self.file("section.html"), values).strip())
+        web_fonts = self.settings.data.get("fonts", "web") == "web"
         page = {
             "title": escape(spec["title"]),
             "kicker": escape(spec.get("kicker", "")),
             "summary": spec.get("summary", ""),
             "meta": meta_tags(spec.get("meta", {})),
             "script": self.file("script.js").strip(),
+            "fonts": self.file("fonts.html").strip() if web_fonts else "",
             "style": self.file("style.css").strip(),
             "contents": "\n".join(contents),
             "sections": "\n".join(bodies),
@@ -175,11 +202,11 @@ def copy_theme(source: str, name: str, settings: Settings, project: bool = False
     origin = Theme(source, settings)
     if origin.folder:
         shutil.copytree(origin.folder, target)  # also copies any extra assets
-    else:
-        os.makedirs(target)
+        return target
+    os.makedirs(target)
     for filename in FILES:
-        path = os.path.join(target, filename)
-        if not os.path.exists(path):
-            with open(path, "w", encoding="utf-8") as out:
-                out.write(origin.file(filename))
+        text = origin.own(filename)
+        if text is not None:
+            with open(os.path.join(target, filename), "w", encoding="utf-8") as out:
+                out.write(text)
     return target

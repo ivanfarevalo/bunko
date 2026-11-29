@@ -1,0 +1,29 @@
+/* Brief: one column, a compact header, and no side contents. For short pages that print on one sheet. */
+body {
+  padding-block: 24px 56px;
+}
+main.brief {
+  max-width: 760px;
+  margin: 0 auto;
+  gap: 26px;
+}
+main.brief header h1 {
+  font-size: 32px;
+}
+main.brief h2 {
+  font-size: 21px;
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+@media print {
+  main.brief {
+    gap: 14px;
+  }
+  main.brief header h1 {
+    font-size: 22pt;
+  }
+  main.brief h2 {
+    font-size: 13pt;
+  }
+}

@@ -1,6 +1,6 @@
 # Design: reports (`/report` and `bunko report`)
 
-Status: agreed 2026-11-28; phase 1 built the same day (see docs/reports.md). Phases are at the end. Change this page
+Status: agreed 2026-11-28; phase 1 built and its defaults polished the same day. docs/reports.md describes what's built; this page records the decisions. Phases are at the end. Change this page
 when a decision changes, and say why.
 
 ## What it's for
@@ -197,3 +197,22 @@ Today one Bunko process serves one folder. To see work spread across disks:
 
 - Is the kind definition right? Revisit after the first few real reports.
 - Should the default `simple` layout be looser still, or offer more presets?
+
+## Decisions from polishing the defaults (2026-11-28)
+
+- **All reports live in the report folder,** named for what they are. Builders
+  go in a `build/` subfolder and each report's files in `data/<report>/`, so
+  the report folder stays easy to scan.
+- **Layouts are starting points.** They seed a README and folders, carry
+  guidelines rather than rules, and agents add what the work needs. A user's
+  reorganization can be saved as a named layout (`layout add --from`).
+- **A project layout** joins simple and experiment, for long-lived work that
+  isn't an experiment.
+- **Guidelines at three levels** (general, layout, kind); "guidelines"
+  replaces "guidance". The general ones ask for visual, well-organized
+  reports, with interactivity only where it helps.
+- **Kinds get an `audience`.** Six defaults; less common kinds are presets,
+  so the agent chooses from a short list.
+- **Every figure with media is a frame:** expandable, resizable, and
+  openable in a tab. It's no longer only for embedded players.
+- **Themes can extend another** (`theme.json`), which keeps brief small.

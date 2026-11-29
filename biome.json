@@ -1,7 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
   "files": {
-    "includes": ["bunko/static/**/*.js", "bunko/static/*.css", "!bunko/static/vendor", "biome.json"]
+    "includes": [
+      "bunko/static/**/*.js",
+      "bunko/static/*.css",
+      "!bunko/static/vendor",
+      "bunko/report/themes/**/*.js",
+      "bunko/report/themes/**/*.css",
+      "biome.json"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

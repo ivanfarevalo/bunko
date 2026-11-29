@@ -1,6 +1,6 @@
 ---
 name: report
-description: Write up the current work as an HTML report, in the user's configured style and folder layout, and give them the Bunko link. Use when the user types /report, or asks for a report, write-up, or explainer of what you've been working on.
+description: Write up the current work as an HTML report, in the user's configured style and folder layout, and give them the Bunko link. Use when the user types /report, or asks for a report, write-up, explainer, status update, proposal, or review of what you've been working on.
 ---
 
 # Write a report
@@ -20,7 +20,7 @@ Run `bunko report config show`.
   `bunko report init --root … --layout … --theme …`.
 - **Keep every settings change in Bunko, never only in this conversation.**
   When the user asks for a change ("put write-ups in notes/", "add a kind for
-  weekly updates", "use my theme"), confirm it, then save it with
+  weekly updates", "use system fonts"), confirm it, then save it with
   `bunko report kind|layout|theme|config …`. Add `--project` when the change
   belongs to the current project rather than to the user.
 
@@ -28,8 +28,11 @@ Run `bunko report config show`.
 
 Run `bunko report kind list` and pick the kind whose description fits the
 work. If none fits, or you're unsure, ask the user, offering the likely kinds
-plus "something else". For something new, agree on a name, a description,
-guidance, and sections, then add it with `bunko report kind add …`.
+plus "something else". `bunko report kind presets` has more ready-made kinds
+(comparison, postmortem, runbook): add one with
+`bunko report kind add NAME --preset NAME`. For something new, agree on a
+name, a description, the audience, guidelines, and sections with the user,
+then add it with `bunko report kind add …`.
 
 ## 3. Workspace and file
 
@@ -46,24 +49,47 @@ one. Read its output:
   they can watch it fill in. If it's null, no running Bunko serves the folder.
 - `existed: true`: a report with this title is already there. Update it, and
   read it first. Don't create a second one.
-- `guidance`: follow it.
+- `guidelines` (general, then the layout's, then the kind's) and `audience`:
+  follow them. They're defaults the user chose, not rigid rules.
+- `files_created`: a new workspace's starter files, such as `README.md`. Fill
+  them in.
+- `data`: the folder for this report's images, video, data files, and PDFs.
+  Create it when you need it.
 - `builder`: if set, this kind is built from data. Write the content in the
   builder script (it reads results and makes the tables and figures), then run
   it with `python3 BUILDER`. Never edit that report's HTML by hand: the next
   build replaces it.
+
+The layout is a starting point. Add the files and folders the work needs. Save
+plans as `PLAN.md` and working notes in `notes/` inside the workspace, so the
+user can read them too. If the user reorganizes a workspace and likes it,
+offer to save that as a named layout:
+`bunko report layout add NAME --from CURRENT …`.
 
 ## 4. Write
 
 - Replace the placeholders. Keep the page's structure: a `<section id=…>` with
   an `<h2>` for each part. `bunko report check --fix` rebuilds the contents
   list from the sections.
-- Use the building blocks the theme's stylesheet defines. In the house theme:
-  `.takeaway`, `.analogy`, `table.data` inside `.scroll`, `figure` with
-  `figcaption`, and `figure.player` for embedded players.
-- Put images and other files next to the report (for example in `img/`), and
-  link to them with relative paths, so the report opens from disk.
-- Keep "How this was made" at the end current: sources, commands, commits.
-  Set `<meta name="bunko:updated">` to today's date when you update a report.
+- Make it visual. Charts, plots, diagrams, images, and video usually carry a
+  result better than prose; give each a one-line takeaway in its
+  `<figcaption>`. Every `<figure>` with an image, video, chart, or embedded page
+  gets expand and open-in-tab buttons automatically. Use interactivity only
+  where exploring the data helps the reader, and ask when you're unsure.
+- Use the theme's building blocks, defined in its stylesheet. In the house
+  theme:
+  - callouts: `.takeaway`, `.note`, `.warn`, `.good`, `.bad`, `.analogy`, each
+    with a first `<b>` as the label;
+  - `table.data` inside `.scroll`; its columns sort on click, and `td.num`
+    right-aligns numbers;
+  - `figure` with `figcaption`, and `figure.pair` for two side by side;
+  - `pre` for code, which gets a copy button.
+- Put each report's files in its `data` folder, and link to them with relative
+  paths, so the report opens from disk.
+- Keep "How this was made" at the end current: sources, commands, commits. When
+  you update a report, set `<meta name="bunko:updated">` to today's date. When
+  the user says it's done, set `<meta name="bunko:status">` from `draft` to
+  `final`.
 - Write for a reader who wasn't in this conversation: lead with the answer,
   and say what the numbers mean.
 

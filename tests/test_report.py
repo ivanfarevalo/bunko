@@ -70,12 +70,20 @@ class Settings(Case):
         settings = config.Settings()
         self.assertFalse(settings.configured)
         self.assertEqual(settings.root, str(self.dir / "home" / "reports"))
-        self.assertEqual(sorted(settings.data["kinds"]), ["explainer", "results", "write-up"])
+        self.assertEqual(
+            sorted(settings.data["kinds"]),
+            ["explainer", "proposal", "results", "review", "status", "write-up"],
+        )
+        self.assertEqual(sorted(settings.data["layouts"]), ["experiment", "project", "simple"])
 
     def test_init_writes_every_setting(self):
         out = self.init()
         saved = json.loads(pathlib.Path(out["saved"]).read_text())
-        self.assertEqual(saved, {"root": str(self.root), "layout": "simple", "theme": "house"})
+        self.assertEqual(
+            {key: saved[key] for key in ("root", "layout", "theme", "fonts")},
+            {"root": str(self.root), "layout": "simple", "theme": "house", "fonts": "web"},
+        )
+        self.assertIn("visual", saved["guidelines"])
         self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o600)
         self.assertTrue(config.Settings().configured)
 
@@ -113,7 +121,7 @@ class Kinds(Case):
         added, _, _ = self.run_report(
             "kind",
             "add",
-            "status",
+            "weekly",
             "--description",
             "Weekly status",
             "--sections",
@@ -121,19 +129,39 @@ class Kinds(Case):
             "--place",
             "notes",
         )
-        self.assertEqual(added["kind"]["status"]["sections"], ["Done", "Next"])
-        self.assertFalse(added["kind"]["status"]["builder"])
+        self.assertEqual(added["kind"]["weekly"]["sections"], ["Done", "Next"])
+        self.assertFalse(added["kind"]["weekly"]["builder"])
         edited, _, _ = self.run_report(
-            "kind", "edit", "status", "--builder", "--guidance", "One page"
+            "kind",
+            "edit",
+            "weekly",
+            "--builder",
+            "--guidelines",
+            "One page",
+            "--audience",
+            "my manager",
         )
-        self.assertTrue(edited["kind"]["status"]["builder"])
-        self.assertEqual(edited["kind"]["status"]["description"], "Weekly status")
-        edited, _, _ = self.run_report("kind", "edit", "status", "--guidance", "Two pages")
-        self.assertTrue(edited["kind"]["status"]["builder"])  # untouched when the flag is absent
-        _, _code, err = self.run_report("kind", "add", "status", "--description", "x", ok=False)
+        self.assertTrue(edited["kind"]["weekly"]["builder"])
+        self.assertEqual(edited["kind"]["weekly"]["description"], "Weekly status")
+        self.assertEqual(edited["kind"]["weekly"]["audience"], "my manager")
+        edited, _, _ = self.run_report("kind", "edit", "weekly", "--guidelines", "Two pages")
+        self.assertTrue(edited["kind"]["weekly"]["builder"])  # untouched when the flag is absent
+        _, _code, err = self.run_report("kind", "add", "weekly", "--description", "x", ok=False)
         self.assertIn("exists", err)
         self.run_report("kind", "remove", "results")
         self.assertNotIn("results", config.Settings().data["kinds"])
+
+    def test_presets(self):
+        self.init()
+        presets, _, _ = self.run_report("kind", "presets")
+        self.assertEqual(sorted(presets), ["comparison", "postmortem", "runbook"])
+        added, _, _ = self.run_report(
+            "kind", "add", "oncall", "--preset", "runbook", "--audience", "the on-call engineer"
+        )
+        self.assertEqual(added["kind"]["oncall"]["sections"][0], "When to use this")
+        self.assertEqual(added["kind"]["oncall"]["audience"], "the on-call engineer")
+        _, _code, err = self.run_report("kind", "add", "x", "--preset", "nope", ok=False)
+        self.assertIn("No preset named", err)
 
     def test_add_needs_a_description(self):
         _, _code, err = self.run_report("kind", "add", "thing", ok=False)
@@ -149,6 +177,29 @@ class Layouts(Case):
         self.run_report("layout", "use", "client")
         result, _, _ = self.run_report("new", "write-up", "Kickoff", "--workspace", "Acme")
         self.assertEqual(result["report"], str(self.root / "acme" / "out" / "kickoff.html"))
+
+    def test_copy_a_layout_and_change_it(self):
+        self.init()
+        added, _, _ = self.run_report(
+            "layout",
+            "add",
+            "mine",
+            "--from",
+            "experiment",
+            "--data",
+            "report/assets/",
+            "--guidelines",
+            "Tidy",
+        )
+        mine = added["layout"]["mine"]
+        self.assertEqual(
+            (mine["folder"], mine["data"], mine["guidelines"]),
+            ("{date}_{slug}", "report/assets", "Tidy"),
+        )
+        self.assertIn("README.md", mine["files"])
+        self.assertEqual(
+            config.Settings().layout("experiment")["data"], "report/data"
+        )  # the original is untouched
 
     def test_in_use_layouts_stay(self):
         self.init()
@@ -176,6 +227,24 @@ class Workspaces(Case):
         )
         self.assertIsNone(result["builder"])
         self.assertIsNone(result["link"])
+        folder = self.root / "gate-tuning"
+        self.assertEqual(result["files_created"], [str(folder / "README.md")])
+        self.assertIn("# gate-tuning", (folder / "README.md").read_text())
+        self.assertEqual(result["data"], str(folder / "data" / "how-the-gate-works"))
+        self.assertEqual(len(result["guidelines"]), 3)  # general, layout, kind
+        self.assertEqual(result["audience"], "a smart newcomer")
+
+    def test_project_layout(self):
+        self.init("--layout", "project")
+        result, _, _ = self.run_report(
+            "new", "proposal", "Move to Tailscale", "--workspace", "infra"
+        )
+        notes, _, _ = self.run_report("new", "write-up", "Kickoff", "--workspace", "infra")
+        folder = self.root / "infra"
+        self.assertEqual(result["report"], str(folder / "reports" / "move-to-tailscale.html"))
+        self.assertEqual(notes["report"], str(folder / "notes" / "kickoff.html"))
+        self.assertTrue((folder / "reports" / "build").is_dir())
+        self.assertIn("**Purpose:**", (folder / "README.md").read_text())
 
     def test_experiment_layout_places_and_builder(self):
         self.init("--layout", "experiment")
@@ -189,10 +258,18 @@ class Workspaces(Case):
                 "new", "write-up", "Session", "--workspace", "gate tuning"
             )
         folder = self.root / "20261128_gate-tuning"
-        self.assertEqual(sorted(os.listdir(folder))[:3], ["configs", "data", "notes"])
-        self.assertEqual(result["report"], str(folder / "speed-vs-accuracy.html"))
-        self.assertEqual(result["builder"], str(folder / "report" / "build_speed_vs_accuracy.py"))
+        self.assertEqual(sorted(os.listdir(folder))[:4], ["README.md", "configs", "data", "notes"])
+        self.assertEqual(result["report"], str(folder / "report" / "speed-vs-accuracy.html"))
+        self.assertEqual(
+            result["builder"], str(folder / "report" / "build" / "speed_vs_accuracy.py")
+        )
+        self.assertEqual(result["data"], str(folder / "report" / "data" / "speed-vs-accuracy"))
         py_compile.compile(result["builder"], doraise=True)
+        builder = pathlib.Path(result["builder"]).read_text()
+        self.assertNotIn(
+            str(self.root), builder
+        )  # paths relative to the script, so the workspace can move
+        self.assertIn('"title": "Question and setup"', builder)
         self.assertEqual(notes["report"], str(folder / "notes" / "session.html"))
         self.assertEqual(notes["workspace"], str(folder))  # the dated folder is found again by name
 
@@ -265,6 +342,41 @@ class Rendering(Case):
             page.index("<script>"), page.index("fonts.googleapis.com")
         )  # before the fonts link
 
+    def test_sections_number_from_one(self):
+        page = themes.Theme("house", config.Settings()).render(self.spec())
+        self.assertIn('<div class="kicker">01</div><h2>One</h2>', page)
+        self.assertIn('<span class="num">03</span>Two', page)
+        self.assertNotIn("Part", page)
+
+    def test_system_fonts(self):
+        self.run_report("config", "set", "fonts", "system")
+        page = themes.Theme("house", config.Settings()).render(self.spec())
+        self.assertNotIn("fonts.googleapis.com", page)
+        _, _code, err = self.run_report("config", "set", "fonts", "comic", ok=False)
+        self.assertIn("fonts is one of", err)
+
+    def test_brief_extends_house(self):
+        settings = config.Settings()
+        house = themes.Theme("house", settings).file("style.css")
+        brief = themes.Theme("brief", settings)
+        self.assertTrue(brief.file("style.css").startswith(house))
+        self.assertIn("main.brief", brief.file("style.css"))
+        page = brief.render(self.spec())
+        self.assertNotIn('class="toc"', page)
+        self.assertIn('<details class="provenance">', page)
+        copied, _, _ = self.run_report("theme", "new", "short", "--from", "brief")
+        self.assertIn("theme.json", copied["files"])
+        self.assertNotIn(
+            "provenance.html", copied["files"]
+        )  # still comes from house, through brief
+
+    def test_status_reports_use_brief_and_check_clean(self):
+        self.run_report("init", "--root", str(self.dir / "reports"))
+        result, _, _ = self.run_report("new", "status", "Week 48", "--workspace", "team")
+        self.assertEqual(result["theme"], "brief")
+        checked, _, _ = self.run_report("check", result["report"])
+        self.assertEqual(checked["errors"], 0)
+
     def test_render_command_keeps_the_created_date(self):
         output = self.dir / "page.html"
         spec = self.dir / "spec.json"
@@ -279,13 +391,14 @@ class Rendering(Case):
     def test_user_theme_overrides_files_and_falls_back(self):
         self.run_report("theme", "new", "mine")
         folder = self.dir / "config" / "bunko" / "themes" / "mine"
+        self.assertNotIn("theme.json", os.listdir(folder))
         (folder / "style.css").write_text("body{color:red}")
         (folder / "provenance.html").unlink()
         page = themes.Theme("mine", config.Settings()).render(self.spec())
         self.assertIn("body{color:red}", page)
         self.assertIn('<details class="provenance">', page)  # from the house theme
         listed, _, _ = self.run_report("theme", "list")
-        self.assertEqual(listed["themes"], ["house", "mine"])
+        self.assertEqual(listed["themes"], ["brief", "house", "mine"])
         _, _code, err = self.run_report("theme", "new", "mine", ok=False)
         self.assertIn("already exists", err)
 
@@ -330,7 +443,7 @@ class Checks(Case):
         fixed, code, _ = self.run_report("check", "--fix", str(report), ok=False)
         self.assertTrue(fixed["contents_rebuilt"])
         self.assertNotIn("missing from the contents", json.dumps(fixed))
-        self.assertIn('<span class="num">04</span>Extra &amp; more</a>', report.read_text())
+        self.assertIn('<span class="num">07</span>Extra &amp; more</a>', report.read_text())
 
     def test_pages_without_markers_and_basics(self):
         page = self.dir / "bare.html"

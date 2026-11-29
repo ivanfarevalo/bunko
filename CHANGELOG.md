@@ -10,6 +10,17 @@
   The built-in house theme has a side table of contents, light and dark modes,
   an expandable embedded-player frame, and a collapsed "How this was made"
   panel. See docs/reports.md.
+- **Report defaults, polished.**
+  - **Kinds:** six (results, write-up, explainer, status, proposal, review),
+    each with an audience. Presets add comparison, postmortem, and runbook.
+  - **Layouts:** simple, project, and experiment. Each starts a workspace with
+    a README, puts builders in `build/` and each report's files in its own
+    data folder, and carries guidelines for the agent.
+  - **Themes:** house gains a byline with Draft/Final status, a light/dark
+    switch, print styles, code blocks with copy, more callouts, and sortable
+    tables. Any figure with media expands into a resizable overlay. Sections
+    number from 01. Brief is a one-column theme for short reports, and
+    `fonts: system` avoids loading web fonts.
 - Fix: a symlinked file is served with the type its own name implies, not its
   target's. Content-addressed caches such as DVC's link `clip.mp4` to an entry
   with no extension, which came back as `application/octet-stream`.

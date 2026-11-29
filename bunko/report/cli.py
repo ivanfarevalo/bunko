@@ -12,7 +12,7 @@ import os
 import sys
 
 from . import check as checker
-from . import config, themes, workspace
+from . import config, defaults, themes, workspace
 from .config import ConfigError, Settings
 
 
@@ -44,18 +44,26 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--root", help="folder that holds the workspaces (default ~/reports)")
     init.add_argument("--layout", help="layout for new workspaces (default simple)")
     init.add_argument("--theme", help="theme for reports (default house)")
+    init.add_argument(
+        "--fonts", choices=config.FONTS, help="web fonts (default) or system fonts only"
+    )
 
     settings = scoped("config", help="show or change settings")
     settings.add_argument("action", choices=["show", "set"])
     settings.add_argument("key", nargs="?", choices=config.SCALARS)
     settings.add_argument("value", nargs="?")
 
-    kind = scoped("kind", help="list, add, edit, or remove report kinds")
-    kind.add_argument("action", choices=["list", "add", "edit", "remove"])
+    kind = scoped("kind", help="list, add, edit, or remove report kinds; see presets")
+    kind.add_argument("action", choices=["list", "presets", "add", "edit", "remove"])
     kind.add_argument("name", nargs="?")
+    kind.add_argument("--preset", help="start from a preset kind (see kind presets)")
     kind.add_argument("--description", help="one line; the agent picks kinds by it")
     kind.add_argument(
-        "--guidance", help="free text for the agent: tone, length, interactivity, ..."
+        "--audience", help="who reads it, which sets the tone: a manager, the team, a newcomer, ..."
+    )
+    kind.add_argument(
+        "--guidelines",
+        help="free text for the agent: what to lead with, length, interactivity, ...",
     )
     kind.add_argument("--sections", help="starting outline, comma-separated")
     kind.add_argument(
@@ -76,7 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
     layout = scoped("layout", help="list, add, edit, remove, or choose workspace layouts")
     layout.add_argument("action", choices=["list", "add", "edit", "remove", "use"])
     layout.add_argument("name", nargs="?")
+    layout.add_argument("--from", dest="origin", help="start a new layout as a copy of this one")
     layout.add_argument("--description")
+    layout.add_argument(
+        "--guidelines", help="free text for the agent on keeping workspaces organized"
+    )
     layout.add_argument(
         "--folder", help="workspace folder name pattern, with {slug}, {date}, {name}"
     )
@@ -86,6 +98,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="KIND=DIR",
         help="where reports of a kind go inside the workspace (* for the rest); repeatable",
+    )
+    layout.add_argument(
+        "--builders", metavar="DIR", help="folder for builder scripts (default build)"
+    )
+    layout.add_argument(
+        "--data",
+        metavar="DIR",
+        help="folder for reports' images and files, one subfolder each (default data)",
     )
 
     theme = scoped("theme", help="list, copy, or choose themes")
@@ -130,7 +150,11 @@ def main(argv: list) -> None:
 
 
 def cmd_init(args) -> None:
-    values = {key: getattr(args, key) for key in config.SCALARS if getattr(args, key) is not None}
+    values = {
+        key: getattr(args, key, None)
+        for key in config.SCALARS
+        if getattr(args, key, None) is not None
+    }
     _validate(values)
 
     def change(data):
@@ -150,6 +174,8 @@ def _validate(values: dict) -> None:
         settings.layout(values["layout"])
     if values.get("theme"):
         themes.locate(values["theme"], settings)
+    if values.get("fonts") and values["fonts"] not in config.FONTS:
+        raise ConfigError(f"fonts is one of: {', '.join(config.FONTS)}")
 
 
 def cmd_config(args) -> None:
@@ -165,10 +191,28 @@ def cmd_config(args) -> None:
         )
         return
     if not args.key or args.value is None:
-        raise ConfigError("config set needs a key (root, layout, or theme) and a value")
+        raise ConfigError(f"config set needs a key ({', '.join(config.SCALARS)}) and a value")
     _validate({args.key: args.value})
     path = config.update(lambda data: data.__setitem__(args.key, args.value), args.project)
     emit({"saved": path, args.key: args.value})
+
+
+def _save(section: str, name: str, entry, project: bool) -> str:
+    """Write one kind or layout (None removes it) to the user's or the project's settings."""
+    return config.update(
+        lambda data: data.setdefault(section, {}).__setitem__(name, entry), project
+    )
+
+
+def _start_entry(args, existing: dict, kind_of: str) -> dict:
+    """The entry an add or edit starts from: the current one, a copy, or nothing."""
+    if args.action == "edit":
+        if args.name not in existing:
+            raise ConfigError(f"No {kind_of} named {args.name!r}")
+        return dict(existing[args.name])
+    if args.name in existing:
+        raise ConfigError(f"A {kind_of} named {args.name!r} exists; use {kind_of} edit")
+    return {}
 
 
 def cmd_kind(args) -> None:
@@ -176,36 +220,37 @@ def cmd_kind(args) -> None:
     if args.action == "list":
         emit(settings.data["kinds"])
         return
+    if args.action == "presets":
+        emit(defaults.PRESETS)
+        return
     if not args.name:
         raise ConfigError(f"kind {args.action} needs a name")
     if args.action == "remove":
         settings.kind(args.name)
-        path = config.update(
-            lambda data: data.setdefault("kinds", {}).__setitem__(args.name, None), args.project
-        )
-        emit({"saved": path, "removed": args.name})
+        emit({"saved": _save("kinds", args.name, None, args.project), "removed": args.name})
         return
-    if args.action == "add" and args.name in settings.data["kinds"]:
-        raise ConfigError(f"A kind named {args.name!r} exists; use kind edit")
-    if args.action == "add" and not args.description:
-        raise ConfigError("kind add needs --description")
-    entry = dict(settings.kind(args.name)) if args.action == "edit" else {}
-    for field in ("description", "guidance", "file", "place", "theme"):
+    entry = _start_entry(args, settings.data["kinds"], "kind")
+    if args.preset:
+        if args.preset not in defaults.PRESETS:
+            raise ConfigError(
+                f"No preset named {args.preset!r}. Presets: {', '.join(sorted(defaults.PRESETS))}"
+            )
+        entry = {**dict(defaults.PRESETS[args.preset]), **entry}
+    for field in ("description", "audience", "guidelines", "file", "place", "theme"):
         value = getattr(args, field)
         if value is not None:
             entry[field] = value
     if args.sections is not None:
         entry["sections"] = split(args.sections)
     if args.builder is not None:
-        entry["builder"] = bool(args.builder)
+        entry["builder"] = args.builder
+    if not entry.get("description"):
+        raise ConfigError("kind add needs --description, or --preset")
     entry.setdefault("sections", ["Summary"])
     entry.setdefault("builder", False)
     if entry.get("theme"):
         themes.locate(entry["theme"], settings)
-    path = config.update(
-        lambda data: data.setdefault("kinds", {}).__setitem__(args.name, entry), args.project
-    )
-    emit({"saved": path, "kind": {args.name: entry}})
+    emit({"saved": _save("kinds", args.name, entry, args.project), "kind": {args.name: entry}})
 
 
 def cmd_layout(args) -> None:
@@ -226,20 +271,15 @@ def cmd_layout(args) -> None:
             raise ConfigError(
                 f"{args.name!r} is the layout in use; choose another with layout use first"
             )
-        path = config.update(
-            lambda data: data.setdefault("layouts", {}).__setitem__(args.name, None), args.project
-        )
-        emit({"saved": path, "removed": args.name})
+        emit({"saved": _save("layouts", args.name, None, args.project), "removed": args.name})
         return
-    if args.action == "add" and args.name in settings.data["layouts"]:
-        raise ConfigError(f"A layout named {args.name!r} exists; use layout edit")
-    if args.action == "add" and not args.folder:
-        raise ConfigError("layout add needs --folder, for example {date}_{slug}")
-    entry = (
-        dict(settings.layout(args.name)) if args.action == "edit" else {"subdirs": [], "places": {}}
-    )
-    if args.description is not None:
-        entry["description"] = args.description
+    entry = _start_entry(args, settings.data["layouts"], "layout")
+    if args.origin:
+        entry = {**json.loads(json.dumps(settings.layout(args.origin))), **entry}
+    for field in ("description", "guidelines", "builders", "data"):
+        value = getattr(args, field)
+        if value is not None:
+            entry[field] = value.strip("/") if field in ("builders", "data") else value
     if args.folder is not None:
         workspace.folder_name(args.folder, "check")
         entry["folder"] = args.folder
@@ -250,10 +290,13 @@ def cmd_layout(args) -> None:
         if not sep:
             raise ConfigError(f"--place takes KIND=DIR, not {item!r}")
         entry.setdefault("places", {})[kind.strip()] = folder.strip().strip("/")
-    path = config.update(
-        lambda data: data.setdefault("layouts", {}).__setitem__(args.name, entry), args.project
-    )
-    emit({"saved": path, "layout": {args.name: entry}})
+    if not entry.get("folder"):
+        raise ConfigError(
+            "layout add needs --folder (for example {date}_{slug}), or --from an existing layout"
+        )
+    entry.setdefault("subdirs", [])
+    entry.setdefault("places", {})
+    emit({"saved": _save("layouts", args.name, entry, args.project), "layout": {args.name: entry}})
 
 
 def cmd_theme(args) -> None:

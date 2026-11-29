@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -71,10 +72,23 @@ def match(settings: Settings, name: str) -> str | None:
     return None
 
 
-def create(settings: Settings, path: str) -> None:
+def create(settings: Settings, path: str) -> list:
+    """Make a workspace from the layout: its folders, and starter files such as README.md."""
+    layout = settings.layout()
     os.makedirs(path, exist_ok=True)
-    for sub in settings.layout().get("subdirs", []):
+    for sub in layout.get("subdirs", []):
         os.makedirs(os.path.join(path, sub), exist_ok=True)
+    made = []
+    name = os.path.basename(path)
+    for relative, template in layout.get("files", {}).items():
+        target = os.path.join(path, relative)
+        if os.path.exists(target):
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "w", encoding="utf-8") as out:
+            out.write(template.replace("{name}", name).replace("{date}", today().isoformat()))
+        made.append(target)
+    return made
 
 
 def report_path(settings: Settings, workspace: str, kind: str, title: str) -> str:
@@ -83,12 +97,20 @@ def report_path(settings: Settings, workspace: str, kind: str, title: str) -> st
     return os.path.join(workspace, settings.place(kind), name)
 
 
-def builder_path(workspace: str, report: str) -> str:
-    folder = os.path.join(workspace, "report")
-    if not os.path.isdir(folder):
-        folder = os.path.dirname(report)
-    stem = os.path.splitext(os.path.basename(report))[0]
-    return os.path.join(folder, f"build_{stem.replace('-', '_')}.py")
+def stem(report: str) -> str:
+    return os.path.splitext(os.path.basename(report))[0]
+
+
+def builder_path(settings: Settings, workspace: str, report: str) -> str:
+    """The layout's builders folder, one script per report, named after it."""
+    return os.path.join(
+        workspace, settings.folder_for("builders"), stem(report).replace("-", "_") + ".py"
+    )
+
+
+def data_path(settings: Settings, workspace: str, report: str) -> str:
+    """The folder for one report's images, video, and other files."""
+    return os.path.join(workspace, settings.folder_for("data"), stem(report))
 
 
 def git_commit(folder: str) -> str | None:
@@ -127,39 +149,37 @@ def new(
     path, exists = resolve(settings, workspace, cwd)
     if path is None:
         raise ConfigError(
-            "Not inside a workspace. Pass --workspace with a name (a new folder under "
-            f"{settings.root}) or a path."
+            f"Not inside a workspace. Pass --workspace with a name (a new folder under {settings.root}) or a path."
         )
-    if not exists:
-        create(settings, path)
+    created = [] if exists else create(settings, path)
     report = report_path(settings, path, kind, title)
     result = {
         "workspace": path,
         "workspace_created": not exists,
+        "files_created": created,
+        "layout": settings.data["layout"],
         "report": report,
         "existed": os.path.exists(report),
         "kind": kind,
-        "guidance": definition.get("guidance", ""),
+        "audience": definition.get("audience", ""),
+        "guidelines": settings.guidelines(kind),
         "theme": definition.get("theme") or settings.data["theme"],
-        "builder": None,
+        "data": data_path(settings, path, report),
+        "builder": builder_path(settings, path, report) if definition.get("builder") else None,
     }
-    if definition.get("builder"):
-        result["builder"] = builder_path(path, report)
     if not result["existed"]:
         os.makedirs(os.path.dirname(report), exist_ok=True)
-        page = Theme(result["theme"], settings).render(
-            scaffold(settings, kind, title, path, report, result["builder"])
-        )
+        spec = scaffold(settings, kind, title, path, result["builder"])
         with open(report, "w", encoding="utf-8") as out:
-            out.write(page)
+            out.write(Theme(result["theme"], settings).render(spec))
         if result["builder"] and not os.path.exists(result["builder"]):
-            write_builder(result["builder"], report, title, kind, path)
+            write_builder(result["builder"], report, spec, path)
     result["link"] = link(report)
     return result
 
 
 def scaffold(
-    settings: Settings, kind: str, title: str, workspace: str, report: str, builder: str | None
+    settings: Settings, kind: str, title: str, workspace: str, builder: str | None
 ) -> dict:
     definition = settings.kind(kind)
     created = today().isoformat()
@@ -172,15 +192,23 @@ def scaffold(
             {"title": section, "body": '<p class="muted">To write.</p>'}
             for section in definition.get("sections", ["Summary"])
         ],
-        "meta": {"kind": kind, "workspace": name, "created": created, "updated": created},
-        "provenance": provenance(workspace, report, builder, created),
+        "meta": {
+            "kind": kind,
+            "workspace": name,
+            "status": "draft",
+            "created": created,
+            "updated": created,
+        },
+        "provenance": provenance(workspace, builder, created),
     }
 
 
-def provenance(workspace: str, report: str, builder: str | None, created: str) -> dict:
+def provenance(workspace: str, builder: str | None, created: str) -> dict:
     facts = {"Created": created, "Workspace": workspace}
     if builder:
-        facts["Rebuild with"] = f"python3 {os.path.relpath(builder, workspace)}  (in {workspace})"
+        facts["Rebuild with"] = (
+            f"python3 {os.path.relpath(builder, workspace)}  (from the workspace folder)"
+        )
     commit = git_commit(workspace)
     if commit:
         facts["Code at"] = commit
@@ -188,48 +216,55 @@ def provenance(workspace: str, report: str, builder: str | None, created: str) -
 
 
 BUILDER = '''#!/usr/bin/env python3
-"""Build {report_name} from the results in this workspace. Rerun it whenever the results change."""
+"""Build {report_name} from this workspace's data. Rerun it whenever the data changes."""
 
 import json
 import pathlib
 import subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
-WORKSPACE = pathlib.Path({workspace!r})
-REPORT = pathlib.Path({report!r})
+WORKSPACE = (HERE / {to_workspace}).resolve()
+REPORT = WORKSPACE / {report}
 
 
 def sections():
-    """Each section: a title and its HTML. Read results from WORKSPACE and turn them into tables and figures."""
-    return [
-        {{"title": "Summary", "body": "<p>To write.</p>"}},
-    ]
+    """Each section: a title and its HTML. Read results from WORKSPACE; make tables, charts, and figures."""
+    return {sections}
 
 
 spec = {{
-    "title": {title!r},
-    "kicker": {kicker!r},
+    "title": {title},
+    "kicker": {kicker},
     "summary": "One-paragraph summary.",
     "sections": sections(),
-    "meta": {{"kind": {kind!r}, "workspace": WORKSPACE.name}},
-    "provenance": {{"Rebuild with": "python3 " + str(pathlib.Path(__file__).relative_to(WORKSPACE))}},
+    "meta": {{"kind": {kind}, "workspace": WORKSPACE.name, "status": "draft"}},
+    "provenance": {{"Rebuild with": "python3 " + str(pathlib.Path(__file__).resolve().relative_to(WORKSPACE))}},
 }}
 subprocess.run(["bunko", "report", "render", "-o", str(REPORT)], input=json.dumps(spec), text=True, check=True)
 print(REPORT)
 '''
 
 
-def write_builder(path: str, report: str, title: str, kind: str, workspace: str) -> None:
+def write_builder(path: str, report: str, spec: dict, workspace: str) -> None:
+    """A starter script that renders the report from data, with paths relative to itself."""
+    quote = json.dumps  # double-quoted string literals, valid in Python for these values
+    rows = "".join(
+        f'        {{"title": {quote(section["title"])}, "body": "<p>To write.</p>"}},\n'
+        for section in spec["sections"]
+    )
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as out:
         out.write(
             BUILDER.format(
                 report_name=os.path.basename(report),
-                workspace=workspace,
-                report=report,
-                title=title,
-                kicker=f"{os.path.basename(workspace)} · {kind}",
-                kind=kind,
+                to_workspace=quote(
+                    os.path.relpath(workspace, os.path.dirname(path)).replace(os.sep, "/")
+                ),
+                report=quote(os.path.relpath(report, workspace).replace(os.sep, "/")),
+                sections="[\n" + rows + "    ]",
+                title=quote(spec["title"]),
+                kicker=quote(spec["kicker"]),
+                kind=quote(spec["meta"]["kind"]),
             )
         )
     os.chmod(path, 0o755)

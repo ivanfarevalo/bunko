@@ -30,6 +30,7 @@ class _Page(HTMLParser):
         self.contents = []  # (target, line)
         self.anchors = []  # (target, line)
         self.resources = []  # (tag, attribute, value, line)
+        self.has_contents = False
         self._nav_depth = 0
         self._section = None
         self._heading = None
@@ -50,6 +51,7 @@ class _Page(HTMLParser):
                 self.kind = True
         if tag == "nav" and "toc" in (attrs.get("class") or "").split():
             self._nav_depth = 1
+            self.has_contents = True
         elif tag == "nav" and self._nav_depth:
             self._nav_depth += 1
         if tag == "section" and attrs.get("id"):
@@ -95,7 +97,7 @@ def check(path: str) -> list:
     if not page.kind:
         add("warning", 1, 'No <meta name="bunko:kind">: Bunko won\'t list this as a report.')
     listed = {target for target, _ in page.contents}
-    for section_id, line, heading in page.sections:
+    for section_id, line, heading in page.sections if page.has_contents else ():
         if section_id not in listed:
             add(
                 "error",
@@ -168,7 +170,7 @@ def fix(path: str, theme: Theme) -> bool:
     for number, (section_id, _, heading) in enumerate(page.sections):
         values = {
             "id": escape(section_id),
-            "number": f"{number:02d}",
+            "number": f"{number + 1:02d}",
             "title": escape(heading or section_id),
         }
         entries.append(fill(item, values))

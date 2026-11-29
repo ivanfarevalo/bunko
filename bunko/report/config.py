@@ -12,55 +12,23 @@ import json
 import os
 
 from ..storage import config_dir, write_private
+from . import defaults
 
 FILE = "report.json"
 PROJECT_DIR = ".bunko"
-
-DEFAULT_KINDS = {
-    "results": {
-        "description": "Results of an experiment or analysis: what was measured, the numbers, what they mean.",
-        "guidance": "Lead with the answer. Tables and charts come from the data, through the builder script, so the report can be rebuilt.",
-        "sections": ["Summary", "Setup", "Results", "Discussion", "Next steps"],
-        "builder": True,
-    },
-    "write-up": {
-        "description": "A record of a working session: what was discussed, decided, and done, and why.",
-        "guidance": "Decisions first, then the reasoning. Link to the files and commits involved.",
-        "sections": ["Summary", "Decisions", "What was done", "Open questions"],
-        "builder": False,
-    },
-    "explainer": {
-        "description": "Teaches how something works, for someone new to it.",
-        "guidance": "Build up from what the reader knows. Use diagrams and short examples.",
-        "sections": ["Overview", "How it works", "Example", "Takeaways"],
-        "builder": False,
-    },
-}
-
-DEFAULT_LAYOUTS = {
-    "simple": {
-        "description": "One folder per workspace, with its reports inside.",
-        "folder": "{slug}",
-        "subdirs": [],
-        "places": {},
-    },
-    "experiment": {
-        "description": "Dated experiment folders with code, configs, data, runs, results, and reports apart.",
-        "folder": "{date}_{slug}",
-        "subdirs": ["src", "configs", "data", "runs", "results", "report", "notes"],
-        "places": {"results": "", "write-up": "notes", "*": "report"},
-    },
-}
 
 DEFAULTS = {
     "root": "~/reports",
     "layout": "simple",
     "theme": "house",
-    "kinds": DEFAULT_KINDS,
-    "layouts": DEFAULT_LAYOUTS,
+    "fonts": "web",
+    "guidelines": defaults.GUIDELINES,
+    "kinds": defaults.KINDS,
+    "layouts": defaults.LAYOUTS,
 }
 
-SCALARS = ("root", "layout", "theme")
+SCALARS = ("root", "layout", "theme", "fonts", "guidelines")
+FONTS = ("web", "system")
 
 
 class ConfigError(ValueError):
@@ -165,6 +133,19 @@ class Settings:
             known = ", ".join(sorted(self.data["layouts"]))
             raise ConfigError(f"No layout named {name!r}. Known layouts: {known}")
         return layout
+
+    def guidelines(self, kind: str) -> list:
+        """Everything the agent should follow for a report: general, layout, then kind."""
+        parts = [
+            self.data.get("guidelines"),
+            self.layout().get("guidelines"),
+            self.kind(kind).get("guidelines"),
+        ]
+        return [part for part in parts if part]
+
+    def folder_for(self, key: str) -> str:
+        """A layout's folder for builders ("builders") or report files ("data"), inside a workspace."""
+        return self.layout().get(key, key if key == "data" else "build")
 
     def place(self, kind: str) -> str:
         """The folder, inside a workspace, where reports of this kind go."""
