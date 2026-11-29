@@ -83,7 +83,7 @@ class Settings(Case):
             {key: saved[key] for key in ("root", "layout", "theme", "fonts")},
             {"root": str(self.root), "layout": "simple", "theme": "house", "fonts": "web"},
         )
-        self.assertIn("visual", saved["guidelines"])
+        self.assertNotIn("guidelines", saved)  # built in, so improvements reach existing users
         self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o600)
         self.assertTrue(config.Settings().configured)
 

@@ -139,7 +139,8 @@ bunko report layout use mine
 | **house** | A side table of contents and room for long reports. The default. |
 | **brief** | One column, no side contents, a compact header. One printed page for short reports. |
 
-Both have light and dark modes, with a switch on the page, and print cleanly
+Both have light and dark modes, with a switch on the page that stays in step
+with Bunko's own switch when the report is open in Bunko, and print cleanly
 with Print → Save as PDF. Under the title, a byline shows the report's status
 (**Draft** or **Final**, from `<meta name="bunko:status">`) and when it was
 last updated. The house building blocks:

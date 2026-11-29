@@ -159,8 +159,10 @@ def cmd_init(args) -> None:
 
     def change(data):
         data.update(values)
-        if not args.project:  # write the defaults out, so the user's file shows every setting
-            for key in config.SCALARS:
+        if (
+            not args.project
+        ):  # write the short settings out, so the user's file shows them; guidelines stay built in
+            for key in ("root", "layout", "theme", "fonts"):
                 data.setdefault(key, config.DEFAULTS[key])
 
     path = config.update(change, args.project)

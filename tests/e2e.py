@@ -1214,6 +1214,18 @@ with sync_playwright() as p:
     shown.locator(".theme-switch").click()
     flipped = shown.locator("html").get_attribute("data-theme")
     check("the report has its own light/dark switch", flipped in ("light", "dark"), flipped)
+    page.wait_for_function("t => document.documentElement.dataset.theme === t", arg=flipped)
+    check(
+        "the app follows the report's switch",
+        page.evaluate("document.documentElement.dataset.theme") == flipped,
+    )
+    page.locator("[aria-label='Switch theme']").click()
+    other = "dark" if flipped == "light" else "light"
+    shown.locator(f"html[data-theme={other}]").wait_for()
+    check(
+        "and the report follows the app's",
+        shown.locator("html").get_attribute("data-theme") == other,
+    )
     check("code blocks get a copy button", shown.locator("pre .copy").count() == 1)
     snap(page, "27-report-showcase")
 

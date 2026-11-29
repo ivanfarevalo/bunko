@@ -259,7 +259,8 @@ svg text {
   fill: var(--ink);
   font: 13px var(--body);
 }
-svg text:not([text-anchor]) {
+/* Centred unless the text or a group around it sets text-anchor. */
+svg text:not([text-anchor]):not([text-anchor] text) {
   text-anchor: middle;
 }
 svg text.sub {

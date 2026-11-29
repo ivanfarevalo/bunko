@@ -81,6 +81,23 @@ class Registry(unittest.TestCase):
         self.assertEqual(registry.running(), [])
         self.assertEqual(list(folder.iterdir()), [])
 
+    def test_link_through_a_symlinked_folder(self):
+        drive = self.dir / "drive" / "experiments"
+        (drive / "run 1").mkdir(parents=True)
+        (drive / "run 1" / "report.html").write_text("x")
+        (self.site / "sub dir" / "experiments").symlink_to(drive)
+        (self.site / ".hidden-link").symlink_to(self.dir / "drive")
+        self.register(self.site, "http://box:8100/")
+        code, out, _ = self.run_cli("link", str(drive / "run 1" / "report.html"))
+        self.assertEqual(code, 0)
+        self.assertEqual(unquote(out), "http://box:8100/#/sub dir/experiments/run 1/report.html")
+        self.assertEqual(
+            unquote(self.run_cli("link", str(drive))[1]), "http://box:8100/#/sub dir/experiments"
+        )
+        self.assertEqual(
+            self.run_cli("link", str(self.dir / "drive"))[0], 1
+        )  # only through the dot-folder
+
     def test_link_to_a_file_with_a_line(self):
         self.register(self.site, "http://box:8100/")
         code, out, _ = self.run_cli(

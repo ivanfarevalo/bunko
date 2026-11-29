@@ -92,8 +92,19 @@ def _alive(record: dict) -> bool:
         return False
 
 
+LINK_DEPTH = 2  # how many folder levels of a served root to search for symlinked folders
+
+
 def server_for(path: str, records: list):
-    """(record, path relative to its root) for the innermost server serving path, or None."""
+    """(record, path relative to its root) for the server that serves path, or None.
+
+    A path inside a served root wins, the innermost root first. Otherwise a path can be reached through a symlinked
+    folder near the top of a served root, as when ~/work/experiments links to a data drive.
+    """
+    return _inside(path, records) or _through_link(os.path.realpath(path), records)
+
+
+def _inside(path: str, records: list):
     best = None
     for candidate in {os.path.abspath(path), os.path.realpath(path)}:
         for record in records:
@@ -106,6 +117,44 @@ def server_for(path: str, records: list):
                 rel = os.path.relpath(candidate, root)
                 best = (record, "" if rel == "." else rel.replace(os.sep, "/"))
     return best
+
+
+def _through_link(real: str, records: list):
+    for record in records:
+        for link, target in linked_folders(record["root"]):
+            try:
+                inside = os.path.commonpath([target, real]) == target
+            except ValueError:
+                continue
+            if inside:
+                rest = os.path.relpath(real, target)
+                return record, link if rest == "." else link + "/" + rest.replace(os.sep, "/")
+    return None
+
+
+def linked_folders(root: str, depth: int = LINK_DEPTH):
+    """(path relative to root, real target) for each symlinked folder in root's top levels, skipping dot-folders."""
+    level = [("", root)]
+    for _ in range(depth):
+        deeper = []
+        for rel, folder in level:
+            try:
+                entries = sorted(os.scandir(folder), key=lambda entry: entry.name)
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.name.startswith("."):
+                    continue
+                sub = rel + "/" + entry.name if rel else entry.name
+                try:
+                    if entry.is_symlink():
+                        if entry.is_dir():
+                            yield sub, os.path.realpath(entry.path)
+                    elif entry.is_dir():
+                        deeper.append((sub, entry.path))
+                except OSError:
+                    continue
+        level = deeper
 
 
 def is_hidden(rel: str) -> bool:

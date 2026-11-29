@@ -15,7 +15,10 @@ Run `bunko report config show`.
 - If `configured` is false, this is the first run. Propose a root folder for
   reports, a layout (`bunko report layout list`), and a theme
   (`bunko report theme list`). If `bunko servers` lists a running server,
-  prefer a root inside the folder it serves, so reports get a link. Ask the
+  prefer a root inside the folder it serves, so reports get a link. Use the
+  path the server sees: if it reaches the folder through a symlink, propose
+  the symlinked path. Before proposing a root, check that `bunko link ROOT`
+  prints a URL. Ask the
   user to confirm or adjust in one question, then save with
   `bunko report init --root … --layout … --theme …`.
 - On that first run, also read the user's agent instructions: the global ones
@@ -93,6 +96,11 @@ offer to save that as a named layout:
     right-aligns numbers;
   - `figure` with `figcaption`, and `figure.pair` for two side by side;
   - `pre` for code, which gets a copy button.
+- Every number you compute for the report must be reproducible from the
+  workspace. Save the code that computes it in the workspace (with the
+  experiment's code, or in the builder) and its output beside the other
+  results, and name both in "How this was made". Never leave that work in a
+  temporary folder.
 - Put each report's files in its `data` folder, and link to them with relative
   paths, so the report opens from disk.
 - Keep "How this was made" at the end current: sources, commands, commits. When

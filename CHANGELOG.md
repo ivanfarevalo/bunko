@@ -12,6 +12,15 @@
   panel. See docs/reports.md.
 - On its first run, `/report` offers to replace report instructions in
   `CLAUDE.md` or `AGENTS.md` that would compete with it, with your approval.
+- `bunko link` finds files reached through a symlinked folder near the top of
+  a served folder, such as `~/work/experiments` linking to a data drive.
+- A report's light/dark switch and Bunko's stay in step.
+- `/report` saves the code behind any number it computes in the workspace, and
+  its first-run setup checks that the proposed root gets links.
+- `bunko report init` no longer copies the default guidelines into your
+  settings, so improvements to them reach you.
+- Fix: house-theme charts centred SVG text even when a surrounding group set
+  its own alignment.
 - **Report defaults, polished.**
   - **Kinds:** six (results, write-up, explainer, status, proposal, review),
     each with an audience. Presets add comparison, postmortem, and runbook.

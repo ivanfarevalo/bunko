@@ -3,7 +3,9 @@
 // right away, to avoid a flash; the rest binds once the page is parsed.
 (() => {
   const WIDTH_KEY = "houseStyle.playerFrameWidth";
-  const THEME_KEY = "bunko.reportTheme";
+  // The same key and format as the Bunko app's own switch. Inside Bunko the report shares its origin, so the two
+  // switches follow each other through the browser's storage event.
+  const THEME_KEY = "bunko.theme";
 
   function stored(key) {
     try {
@@ -19,8 +21,18 @@
     } catch (_e) {}
   }
 
-  const saved = stored(THEME_KEY);
-  if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+  function applyTheme(value) {
+    let mode = null;
+    try {
+      mode = JSON.parse(value);
+    } catch (_e) {}
+    if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
+    else delete document.documentElement.dataset.theme;
+  }
+  applyTheme(stored(THEME_KEY));
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_KEY) applyTheme(event.newValue);
+  });
 
   function el(tag, props, children) {
     const node = document.createElement(tag);
@@ -64,7 +76,7 @@
         ? root.dataset.theme === "dark"
         : matchMedia("(prefers-color-scheme: dark)").matches;
       root.dataset.theme = dark ? "light" : "dark";
-      store(THEME_KEY, root.dataset.theme);
+      store(THEME_KEY, JSON.stringify(root.dataset.theme));
     });
     line.appendChild(toggle);
   }
