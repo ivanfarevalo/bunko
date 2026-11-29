@@ -12,6 +12,9 @@
   panel. See docs/reports.md.
 - On its first run, `/report` offers to replace report instructions in
   `CLAUDE.md` or `AGENTS.md` that would compete with it, with your approval.
+- `bunko report restyle FILE…` updates reports to the current version of
+  their theme without touching their content. Reports now mark their theme
+  block and record their theme.
 - `bunko link` finds files reached through a symlinked folder near the top of
   a served folder, such as `~/work/experiments` linking to a data drive.
 - A report's light/dark switch and Bunko's stay in step.

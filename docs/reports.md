@@ -175,6 +175,13 @@ bunko report theme use mine
 Themes are found in the project's `.bunko/themes/`, then
 `~/.config/bunko/themes/`, then the built-in ones.
 
+Each report carries its own copy of its theme, between
+`<!-- bunko:theme -->` markers, so it opens anywhere. When a theme improves,
+`bunko report restyle FILE…` replaces that copy with the current one and
+leaves the content alone. Put any styles a single report needs in a `<style>`
+of its own, outside the markers. To switch a report to a different theme,
+render it again.
+
 ## Commands
 
 Every command prints JSON.
@@ -190,9 +197,10 @@ Every command prints JSON.
 | `bunko report list [WORKSPACE]` | The reports in a workspace, newest first |
 | `bunko report check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
 | `bunko report render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
+| `bunko report restyle [--dry-run] FILE…` | Update reports to the current version of their theme, keeping their content |
 
-Every report carries `<meta name="bunko:…">` tags (kind, workspace, status,
-created, updated), which `list` and the byline read. It also has a collapsed
+Every report carries `<meta name="bunko:…">` tags (kind, theme, workspace,
+status, created, updated), which `list` and the byline read. It also has a collapsed
 "How this was made" panel at the end.
 
 ## Reports built from data

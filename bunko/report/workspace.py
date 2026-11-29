@@ -7,11 +7,11 @@ import json
 import os
 import re
 import subprocess
-from html import unescape
+from html import escape, unescape
 
 from .. import registry
 from .config import ConfigError, Settings
-from .themes import Theme, slugify
+from .themes import THEME_BLOCK, UNMARKED_BLOCK, Theme, slugify
 
 META = re.compile(r'<meta\s+name="bunko:(\w+)"\s+content="([^"]*)"', re.I)
 TITLE = re.compile(r"<title>(.*?)</title>", re.I | re.S)
@@ -297,3 +297,28 @@ def read_meta(path: str) -> dict | None:
         return None
     title = TITLE.search(head)
     return {"path": path, "title": unescape(title.group(1).strip()) if title else "", **meta}
+
+
+def restyle(settings: Settings, path: str, write: bool = True) -> dict:
+    """Replace a report's inlined script and stylesheet with the current version of its theme.
+
+    The theme is the one the report records, else its kind's, else the configured one. Only the theme's block of the
+    page changes; the content, and any <style> of the report's own, stay as they are.
+    """
+    with open(path, encoding="utf-8") as handle:
+        page = handle.read()
+    meta = read_meta(path) or {}
+    kind = settings.data.get("kinds", {}).get(meta.get("kind")) or {}
+    name = meta.get("theme") or kind.get("theme") or settings.data["theme"]
+    block = Theme(name, settings).head()
+    found = THEME_BLOCK.search(page) or UNMARKED_BLOCK.search(page)
+    if not found:
+        raise ConfigError(f"Can't find the theme's script and stylesheet in {path}")
+    if "theme" not in meta:  # record it, so the next restyle doesn't have to guess
+        block = f'<meta name="bunko:theme" content="{escape(name)}">\n' + block
+    updated = page[: found.start()] + block + page[found.end() :]
+    changed = updated != page
+    if changed and write:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(updated)
+    return {"file": os.path.abspath(path), "theme": name, "changed": changed}

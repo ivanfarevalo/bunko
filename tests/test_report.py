@@ -377,6 +377,56 @@ class Rendering(Case):
         checked, _, _ = self.run_report("check", result["report"])
         self.assertEqual(checked["errors"], 0)
 
+    def test_restyle_updates_the_theme_and_keeps_the_content(self):
+        self.run_report("init", "--root", str(self.dir / "reports"))
+        result, _, _ = self.run_report("new", "status", "Week 48", "--workspace", "team")
+        path = pathlib.Path(result["report"])
+        current = path.read_text()
+        self.assertIn('<meta name="bunko:theme" content="brief">', current)
+        mine = "<style>.mine{color:red}</style>"
+        stale = (
+            current.replace("main.brief", "main.old-brief")
+            .replace("To write.", "Shipped the gate.")
+            .replace("</main>", mine + "</main>")
+        )
+        path.write_text(stale)
+        dry, _, _ = self.run_report("restyle", "--dry-run", str(path))
+        self.assertEqual((dry["reports"][0]["changed"], path.read_text()), (True, stale))
+        done, _, _ = self.run_report("restyle", str(path))
+        self.assertEqual(done["reports"][0]["theme"], "brief")
+        page = path.read_text()
+        self.assertNotIn("main.old-brief", page)
+        self.assertIn("Shipped the gate.", page)
+        self.assertIn(mine, page)  # a report's own styles are its own
+        again, _, _ = self.run_report("restyle", str(path))
+        self.assertFalse(again["reports"][0]["changed"])
+
+    def test_restyle_upgrades_a_report_made_before_the_theme_block_was_marked(self):
+        self.run_report("init", "--root", str(self.dir / "reports"))
+        result, _, _ = self.run_report("new", "explainer", "How gates work", "--workspace", "team")
+        path = pathlib.Path(result["report"])
+        old = (
+            path.read_text()
+            .replace("<!-- bunko:theme -->\n", "")
+            .replace("<!-- /bunko:theme -->\n", "")
+            .replace('<meta name="bunko:theme" content="house">\n', "")
+            .replace("nav.toc", "nav.old-toc")
+        )
+        path.write_text(old)
+        self.run_report("restyle", str(path))
+        page = path.read_text()
+        self.assertIn('<meta name="bunko:theme" content="house">\n<!-- bunko:theme -->', page)
+        self.assertNotIn("nav.old-toc", page)
+        self.assertEqual(page.count("<!-- bunko:theme -->"), 1)
+        checked, _, _ = self.run_report("check", str(path))
+        self.assertEqual(checked["errors"], 0)
+
+    def test_restyle_refuses_a_page_it_cannot_read(self):
+        page = self.dir / "plain.html"
+        page.write_text("<!doctype html><title>x</title><p>hand-made</p>")
+        _, _, err = self.run_report("restyle", str(page), ok=False)
+        self.assertIn("Can't find the theme", err)
+
     def test_render_command_keeps_the_created_date(self):
         output = self.dir / "page.html"
         spec = self.dir / "spec.json"

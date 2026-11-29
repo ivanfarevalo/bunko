@@ -88,6 +88,9 @@ offer to save that as a named layout:
   `<figcaption>`. Every `<figure>` with an image, video, chart, or embedded page
   gets expand and open-in-tab buttons automatically. Use interactivity only
   where exploring the data helps the reader, and ask when you're unsure.
+- Never edit inside the `<!-- bunko:theme -->` block: `bunko report restyle`
+  replaces it when the theme improves. If a report needs styles of its own,
+  add a separate `<style>` after the block.
 - Use the theme's building blocks, defined in its stylesheet. In the house
   theme:
   - callouts: `.takeaway`, `.note`, `.warn`, `.good`, `.bad`, `.analogy`, each

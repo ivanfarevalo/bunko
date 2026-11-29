@@ -138,6 +138,14 @@ def build_parser() -> argparse.ArgumentParser:
     checks.add_argument(
         "--fix", action="store_true", help="rebuild the contents list from the sections first"
     )
+    restyle = sub.add_parser(
+        "restyle",
+        help="update reports to the current version of their theme, keeping their content",
+    )
+    restyle.add_argument("files", nargs="+")
+    restyle.add_argument(
+        "--dry-run", action="store_true", help="say which reports would change, without writing"
+    )
     return parser
 
 
@@ -389,6 +397,16 @@ def _summary(settings: Settings) -> dict:
     }
 
 
+def cmd_restyle(args) -> None:
+    settings = Settings()
+    results = []
+    for path in args.files:
+        if not os.path.isfile(path):
+            raise ConfigError(f"No such file: {path}")
+        results.append(workspace.restyle(settings, path, write=not args.dry_run))
+    emit({"reports": results, "written": not args.dry_run})
+
+
 COMMANDS = {
     "init": cmd_init,
     "config": cmd_config,
@@ -399,4 +417,5 @@ COMMANDS = {
     "list": cmd_list,
     "render": cmd_render,
     "check": cmd_check,
+    "restyle": cmd_restyle,
 }

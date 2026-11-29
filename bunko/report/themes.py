@@ -130,20 +130,32 @@ class Theme:
             }
             contents.append(fill(self.file("contents-item.html"), values).strip())
             bodies.append(fill(self.file("section.html"), values).strip())
-        web_fonts = self.settings.data.get("fonts", "web") == "web"
         page = {
             "title": escape(spec["title"]),
             "kicker": escape(spec.get("kicker", "")),
             "summary": spec.get("summary", ""),
-            "meta": meta_tags(spec.get("meta", {})),
-            "script": self.file("script.js").strip(),
-            "fonts": self.file("fonts.html").strip() if web_fonts else "",
-            "style": self.file("style.css").strip(),
+            "meta": meta_tags({**spec.get("meta", {}), "theme": self.name}),
+            **self.assets(),
             "contents": "\n".join(contents),
             "sections": "\n".join(bodies),
             "provenance": self.provenance(spec.get("provenance", {})),
         }
         return fill(self.file("template.html"), page)
+
+    def assets(self) -> dict:
+        """The script, font link, and stylesheet a page inlines."""
+        web_fonts = self.settings.data.get("fonts", "web") == "web"
+        return {
+            "script": self.file("script.js").strip(),
+            "fonts": self.file("fonts.html").strip() if web_fonts else "",
+            "style": self.file("style.css").strip(),
+        }
+
+    def head(self) -> str:
+        """The theme's block of a page's head: what restyle replaces."""
+        found = THEME_BLOCK.search(self.file("template.html"))
+        block = found.group(0) if found else HEAD_TEMPLATE
+        return fill(block, self.assets())
 
     def provenance(self, facts: dict) -> str:
         if not facts:
@@ -158,6 +170,18 @@ class Theme:
                 value = escape(str(value))
             rows.append(f"<dt>{escape(label)}</dt><dd>{value}</dd>")
         return fill(self.file("provenance.html"), {"rows": "\n".join(rows)}).strip()
+
+
+THEME_BLOCK = re.compile(r"<!-- bunko:theme -->.*?<!-- /bunko:theme -->", re.S)
+# Reports made before the theme block was marked: the script, an optional font link, and the stylesheet, in order.
+UNMARKED_BLOCK = re.compile(
+    r"<script>\n.*?\n</script>\s*(?:<link[^>]*fonts\.googleapis[^>]*>\s*)?<style>\n.*?\n</style>",
+    re.S,
+)
+HEAD_TEMPLATE = (
+    "<!-- bunko:theme -->\n<script>\n{{script}}\n</script>\n{{fonts}}\n<style>\n{{style}}\n</style>\n"
+    "<!-- /bunko:theme -->"
+)
 
 
 def fill(template: str, values: dict) -> str:
