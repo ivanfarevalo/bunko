@@ -21,6 +21,8 @@
     tables. Any figure with media expands into a resizable overlay. Sections
     number from 01. Brief is a one-column theme for short reports, and
     `fonts: system` avoids loading web fonts.
+- Fix: a favorite or tag added right after the page opened could vanish from
+  the sidebar, when the page's slower first load of places arrived after it.
 - Fix: a symlinked file is served with the type its own name implies, not its
   target's. Content-addressed caches such as DVC's link `clip.mp4` to an entry
   with no extension, which came back as `application/octet-stream`.

@@ -12,13 +12,17 @@ import { store } from "./store.js";
 export const places = {
   data: { recent: [], favorites: [], tags: [], tagged: {} },
   collapsed: new Set(store.get("placesCollapsed", [])),
+  version: 0, // bumped by every saved change, so a slower, older load can't overwrite it
 };
 
 export const RECENT_SHOWN = 10;
 
 export async function loadPlaces() {
+  const version = places.version;
   try {
-    places.data = await api("places");
+    const data = await api("places");
+    if (version !== places.version) return;
+    places.data = data;
   } catch {
     /* no access yet: the sections stay empty */
   }
@@ -52,6 +56,7 @@ export async function changePlaces(change, { quiet = false } = {}) {
     if (!quiet) toast(data.error || "Couldn't save that.");
     return false;
   }
+  places.version++;
   places.data = data;
   renderPlaces();
   renderPlaceActions();

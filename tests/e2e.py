@@ -1033,6 +1033,36 @@ with sync_playwright() as p:
     page.locator("#starmenu button", has_text="Remove").click()
     wait_js("!document.querySelector('#places [data-section=favorites]')")
 
+    print("places race")
+    # The page's first load of places answers after a star was saved: the older answer must not win.
+    held = []
+
+    def hold_first_load(route):
+        if route.request.method == "GET" and not held:
+            held.append((route, route.fetch()))  # answered now, delivered later: a stale response
+        else:
+            route.continue_()
+
+    racer = context.new_page()
+    racer.route("**/__bunko/api/places*", hold_first_load)
+    racer.goto(f"{base}/#/src/train.py")
+    racer.wait_for_selector("#star-btn")
+    racer.locator("#star-btn").click()
+    racer.wait_for_selector("#starmenu input")
+    racer.keyboard.press("Escape")
+    racer.wait_for_selector("#places [data-section=favorites]")
+    stale_route, stale_response = held[0]
+    stale_route.fulfill(response=stale_response)
+    racer.wait_for_timeout(500)
+    check(
+        "a slow first load doesn't undo a new favorite",
+        racer.locator(
+            "#places section:has([data-section=favorites]) .place-row", has_text="train.py"
+        ).count()
+        == 1,
+    )
+    racer.close()
+
     print("chrome")
 
     def width():
