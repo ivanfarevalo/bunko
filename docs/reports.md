@@ -101,7 +101,9 @@ bunko report kind add weekly --description "Weekly status for my manager" \
 A workspace is the folder for one piece of work. A layout is its starting
 point: how it's named, the folders and files it begins with, and where each
 kind of report goes. Agents add files and folders as the work needs them, and
-you can rearrange freely.
+you can rearrange freely. How the work itself is done (running code,
+recording runs) belongs in your agent's instructions, such as a `CLAUDE.md`
+in the workspace, not in the layout.
 
 | Layout | Folder | Starts with | Reports | Builders | Report files |
 |---|---|---|---|---|---|
@@ -113,7 +115,7 @@ Each layout also has guidelines for the agent. For example, the experiment
 layout asks it to:
 - keep the README's status and headline result current;
 - save plans as `PLAN.md` and notes in `notes/`;
-- give every run a `runs/<name>/run.json`.
+- build reports from `results/` and `runs/`, and say which runs they used.
 
 `bunko report new` uses the workspace you're in when the working folder is
 inside the root. Otherwise you name one with `--workspace`. An existing folder

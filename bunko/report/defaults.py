@@ -196,8 +196,8 @@ LAYOUTS = {
     "experiment": {
         "description": "Dated experiment folders: code, configs, inputs, runs, results, and reports apart.",
         "guidelines": "Keep the README's status and headline result current, linking the main report. Save plans as "
-        "PLAN.md at the top and working notes in notes/. Each run writes runs/<name>/ with a run.json (command, date, "
-        "commits, inputs). Small derived tables go in results/, for the reports to read. Add folders as the work needs them.",
+        "PLAN.md at the top and working notes in notes/. Reports read their numbers from results/ and runs/, and say "
+        "which runs they used. Add folders as the work needs them.",
         "folder": "{date}_{slug}",
         "subdirs": [
             "src",

@@ -216,3 +216,20 @@ Today one Bunko process serves one folder. To see work spread across disks:
 - **Every figure with media is a frame:** expandable, resizable, and
   openable in a tab. It's no longer only for embedded players.
 - **Themes can extend another** (`theme.json`), which keeps brief small.
+
+## Scope: reports, not projects (2026-11-29)
+
+Bunko owns the reading side: where documents go, how they look, and how
+they're found. It doesn't manage projects or agent instructions.
+
+- **No `workspace` command** that scaffolds a project without a report. That's
+  a project template tool's job. A workspace exists in Bunko only as the
+  folder a report belongs to; `report new` reuses one that's already there.
+- **Layouts describe where reports and their files go,** plus a starting set
+  of folders. Rules for doing the work (how to record runs, where shared code
+  lives) belong in the user's agent instructions (`CLAUDE.md`, `AGENTS.md`),
+  which the user and agent maintain. Bunko doesn't write or structure those
+  files; a user who wants one in every workspace can add it to their layout's
+  starter files.
+- The test for a new feature: does it help someone find, read, or present
+  what was written?
