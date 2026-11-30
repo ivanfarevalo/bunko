@@ -1,7 +1,7 @@
 """`bunko report ...`: settings, themes, and report files, for people and agents.
 
 Every command prints JSON, so an agent can read the result, and a person can too.
-Settings changes go to the user's file, or to the project's with --project.
+Settings changes go to the user's file, or to a folder's with --scope FOLDER (see config.py for how scopes work).
 """
 
 from __future__ import annotations
@@ -33,10 +33,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     def scoped(name, **kw):
         command = sub.add_parser(name, **kw)
-        command.add_argument(
+        where = command.add_mutually_exclusive_group()
+        where.add_argument(
+            "--scope",
+            metavar="user|FOLDER",
+            help="where a change is saved: user (the default; you, everywhere) or a folder "
+            "(FOLDER/.bunko/report.json, for every report under it)",
+        )
+        where.add_argument(
             "--project",
-            action="store_true",
-            help="change the project's settings (.bunko/report.json)",
+            dest="scope",
+            action="store_const",
+            const="project",
+            help="the nearest folder scope at or above this folder, else this folder",
         )
         return command
 
@@ -52,6 +61,9 @@ def build_parser() -> argparse.ArgumentParser:
     settings.add_argument("action", choices=["show", "set"])
     settings.add_argument("key", nargs="?", choices=config.SCALARS)
     settings.add_argument("value", nargs="?")
+    settings.add_argument(
+        "--at", metavar="FOLDER", help="show the settings in effect for reports in this folder"
+    )
 
     kind = scoped("kind", help="list, add, edit, or remove report kinds; see presets")
     kind.add_argument("action", choices=["list", "presets", "add", "edit", "remove"])
@@ -163,23 +175,25 @@ def cmd_init(args) -> None:
         for key in config.SCALARS
         if getattr(args, key, None) is not None
     }
-    _validate(values)
+    _validate(values, args.scope)
 
     def change(data):
         data.update(values)
-        if (
-            not args.project
-        ):  # write the short settings out, so the user's file shows them; guidelines stay built in
+        if args.scope in (
+            None,
+            "user",
+        ):  # the user's file shows the short settings; guidelines stay built in
             for key in ("root", "layout", "theme", "fonts"):
                 data.setdefault(key, config.DEFAULTS[key])
 
-    path = config.update(change, args.project)
-    os.makedirs(Settings().root, exist_ok=True)
-    emit({"saved": path, "settings": _summary(Settings())})
+    path = config.update(change, args.scope)
+    settings = Settings(config.scope_folder(args.scope))
+    os.makedirs(settings.root, exist_ok=True)
+    emit({"saved": path, "settings": _summary(settings)})
 
 
-def _validate(values: dict) -> None:
-    settings = Settings()
+def _validate(values: dict, scope: str | None) -> None:
+    settings = Settings(config.scope_folder(scope))
     if values.get("layout"):
         settings.layout(values["layout"])
     if values.get("theme"):
@@ -190,28 +204,28 @@ def _validate(values: dict) -> None:
 
 def cmd_config(args) -> None:
     if args.action == "show":
-        settings = Settings()
+        settings = Settings(args.at)
         emit(
             {
-                "files": {"user": settings.user_file, "project": settings.project_file},
+                "for": os.path.abspath(os.path.expanduser(args.at or ".")),
+                "scopes": [settings.user_file] + [path for path, _ in settings.scopes],
                 "configured": settings.configured,
                 "root": settings.root,
+                "from": settings.sources,
                 "settings": settings.data,
             }
         )
         return
     if not args.key or args.value is None:
         raise ConfigError(f"config set needs a key ({', '.join(config.SCALARS)}) and a value")
-    _validate({args.key: args.value})
-    path = config.update(lambda data: data.__setitem__(args.key, args.value), args.project)
+    _validate({args.key: args.value}, args.scope)
+    path = config.update(lambda data: data.__setitem__(args.key, args.value), args.scope)
     emit({"saved": path, args.key: args.value})
 
 
-def _save(section: str, name: str, entry, project: bool) -> str:
-    """Write one kind or layout (None removes it) to the user's or the project's settings."""
-    return config.update(
-        lambda data: data.setdefault(section, {}).__setitem__(name, entry), project
-    )
+def _save(section: str, name: str, entry, scope: str | None) -> str:
+    """Write one kind or layout (None removes it) to a scope's settings."""
+    return config.update(lambda data: data.setdefault(section, {}).__setitem__(name, entry), scope)
 
 
 def _start_entry(args, existing: dict, kind_of: str) -> dict:
@@ -226,7 +240,7 @@ def _start_entry(args, existing: dict, kind_of: str) -> dict:
 
 
 def cmd_kind(args) -> None:
-    settings = Settings()
+    settings = Settings(config.scope_folder(args.scope))
     if args.action == "list":
         emit(settings.data["kinds"])
         return
@@ -237,7 +251,7 @@ def cmd_kind(args) -> None:
         raise ConfigError(f"kind {args.action} needs a name")
     if args.action == "remove":
         settings.kind(args.name)
-        emit({"saved": _save("kinds", args.name, None, args.project), "removed": args.name})
+        emit({"saved": _save("kinds", args.name, None, args.scope), "removed": args.name})
         return
     entry = _start_entry(args, settings.data["kinds"], "kind")
     if args.preset:
@@ -260,11 +274,11 @@ def cmd_kind(args) -> None:
     entry.setdefault("builder", False)
     if entry.get("theme"):
         themes.locate(entry["theme"], settings)
-    emit({"saved": _save("kinds", args.name, entry, args.project), "kind": {args.name: entry}})
+    emit({"saved": _save("kinds", args.name, entry, args.scope), "kind": {args.name: entry}})
 
 
 def cmd_layout(args) -> None:
-    settings = Settings()
+    settings = Settings(config.scope_folder(args.scope))
     if args.action == "list":
         emit({"current": settings.data["layout"], "layouts": settings.data["layouts"]})
         return
@@ -272,7 +286,7 @@ def cmd_layout(args) -> None:
         raise ConfigError(f"layout {args.action} needs a name")
     if args.action == "use":
         settings.layout(args.name)
-        path = config.update(lambda data: data.__setitem__("layout", args.name), args.project)
+        path = config.update(lambda data: data.__setitem__("layout", args.name), args.scope)
         emit({"saved": path, "layout": args.name})
         return
     if args.action == "remove":
@@ -281,7 +295,7 @@ def cmd_layout(args) -> None:
             raise ConfigError(
                 f"{args.name!r} is the layout in use; choose another with layout use first"
             )
-        emit({"saved": _save("layouts", args.name, None, args.project), "removed": args.name})
+        emit({"saved": _save("layouts", args.name, None, args.scope), "removed": args.name})
         return
     entry = _start_entry(args, settings.data["layouts"], "layout")
     if args.origin:
@@ -306,27 +320,32 @@ def cmd_layout(args) -> None:
         )
     entry.setdefault("subdirs", [])
     entry.setdefault("places", {})
-    emit({"saved": _save("layouts", args.name, entry, args.project), "layout": {args.name: entry}})
+    emit({"saved": _save("layouts", args.name, entry, args.scope), "layout": {args.name: entry}})
 
 
 def cmd_theme(args) -> None:
-    settings = Settings()
+    settings = Settings(config.scope_folder(args.scope))
     if args.action == "list":
         emit({"current": settings.data["theme"], "themes": themes.available(settings)})
         return
     if not args.name:
         raise ConfigError(f"theme {args.action} needs a name")
     if args.action == "new":
-        folder = themes.copy_theme(args.origin, args.name, settings, args.project)
+        folder = themes.copy_theme(args.origin, args.name, settings, args.scope)
         emit({"created": folder, "files": sorted(os.listdir(folder))})
         return
     themes.locate(args.name, settings)
-    path = config.update(lambda data: data.__setitem__("theme", args.name), args.project)
+    path = config.update(lambda data: data.__setitem__("theme", args.name), args.scope)
     emit({"saved": path, "theme": args.name})
 
 
+def _at_root() -> Settings:
+    """The settings where workspaces live, so a scope above the root applies wherever the agent started."""
+    return Settings(Settings().root)
+
+
 def cmd_new(args) -> None:
-    settings = Settings()
+    settings = _at_root()
     emit(
         {
             "configured": settings.configured,
@@ -336,7 +355,7 @@ def cmd_new(args) -> None:
 
 
 def cmd_list(args) -> None:
-    settings = Settings()
+    settings = _at_root()
     path, exists = workspace.resolve(settings, args.workspace)
     if not path or not exists:
         raise ConfigError("No such workspace. Pass a name under the root, or a path.")
@@ -344,7 +363,8 @@ def cmd_list(args) -> None:
 
 
 def cmd_render(args) -> None:
-    settings = Settings()
+    output = os.path.abspath(args.output)
+    settings = Settings(os.path.dirname(output))
     if args.spec == "-":
         text = sys.stdin.read()
     else:
@@ -354,10 +374,10 @@ def cmd_render(args) -> None:
         spec = json.loads(text)
     except ValueError as error:
         raise ConfigError(f"The spec isn't valid JSON: {error}") from None
-    theme = themes.Theme(args.theme or settings.data["theme"], settings)
     meta = spec.setdefault("meta", {})
+    kind = settings.data["kinds"].get(meta.get("kind")) or {}
+    theme = themes.Theme(args.theme or kind.get("theme") or settings.data["theme"], settings)
     meta.setdefault("updated", workspace.today().isoformat())
-    output = os.path.abspath(args.output)
     previous = workspace.read_meta(output) if os.path.exists(output) else None
     meta.setdefault("created", (previous or {}).get("created") or meta["updated"])
     os.makedirs(os.path.dirname(output), exist_ok=True)
@@ -367,9 +387,9 @@ def cmd_render(args) -> None:
 
 
 def cmd_check(args) -> None:
-    settings = Settings()
     if not os.path.isfile(args.file):
         raise ConfigError(f"No such file: {args.file}")
+    settings = Settings(os.path.dirname(os.path.abspath(args.file)))
     fixed = None
     if args.fix:
         fixed = checker.fix(args.file, themes.Theme(settings.data["theme"], settings))
@@ -398,11 +418,11 @@ def _summary(settings: Settings) -> dict:
 
 
 def cmd_restyle(args) -> None:
-    settings = Settings()
     results = []
     for path in args.files:
         if not os.path.isfile(path):
             raise ConfigError(f"No such file: {path}")
+        settings = Settings(os.path.dirname(os.path.abspath(path)))
         results.append(workspace.restyle(settings, path, write=not args.dry_run))
     emit({"reports": results, "written": not args.dry_run})
 

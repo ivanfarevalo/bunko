@@ -12,6 +12,12 @@
   panel. See docs/reports.md.
 - On its first run, `/report` offers to replace report instructions in
   `CLAUDE.md` or `AGENTS.md` that would compete with it, with your approval.
+- **Report settings in folder scopes.** A `.bunko/report.json` (and
+  `.bunko/themes/`) in any folder applies to every report under it, and the
+  closest scope wins. Settings are found from where the report goes, not where
+  the command runs. Every change takes `--scope user|FOLDER`; `config show
+  --at FOLDER` says where each setting comes from; `/report` asks where a
+  change should apply.
 - `bunko report restyle FILE…` updates reports to the current version of
   their theme without touching their content. Reports now mark their theme
   block and record their theme.

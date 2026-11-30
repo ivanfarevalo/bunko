@@ -19,7 +19,7 @@ import shutil
 from html import escape
 
 from ..storage import config_dir
-from .config import ConfigError, Settings
+from .config import ConfigError, Settings, scope_file
 
 BUILT_IN = ("house", "brief")
 FILES = (
@@ -48,11 +48,10 @@ def _built_in(name: str, filename: str) -> str | None:
 
 
 def search_dirs(settings: Settings) -> list:
-    dirs = []
-    if settings.project_file:
-        dirs.append(os.path.join(os.path.dirname(settings.project_file), "themes"))
-    dirs.append(os.path.join(config_dir(), "themes"))
-    return dirs
+    """Theme folders, closest scope first, then the user's."""
+    return [os.path.join(folder, "themes") for folder in settings.scope_dirs] + [
+        os.path.join(config_dir(), "themes")
+    ]
 
 
 def locate(name: str, settings: Settings) -> str | None:
@@ -209,18 +208,9 @@ def unique(slug: str, used: set) -> str:
     return candidate
 
 
-def copy_theme(source: str, name: str, settings: Settings, project: bool = False) -> str:
-    """Start a new theme as a copy of an existing one, and return its folder."""
-    if project:
-        bunko_dir = (
-            os.path.dirname(settings.project_file)
-            if settings.project_file
-            else os.path.join(os.getcwd(), ".bunko")
-        )
-        base = os.path.join(bunko_dir, "themes")
-    else:
-        base = os.path.join(config_dir(), "themes")
-    target = os.path.join(base, name)
+def copy_theme(source: str, name: str, settings: Settings, scope: str | None = None) -> str:
+    """Start a new theme as a copy of an existing one, in a scope's themes folder, and return its folder."""
+    target = os.path.join(os.path.dirname(scope_file(scope)), "themes", name)
     if os.path.exists(target):
         raise ConfigError(f"A theme named {name!r} already exists at {target}")
     origin = Theme(source, settings)

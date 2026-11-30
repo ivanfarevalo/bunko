@@ -115,6 +115,97 @@ class Settings(Case):
         self.assertIn("No theme named 'nope'", err)
 
 
+class Scopes(Case):
+    """Folder scopes: every .bunko/report.json above a report applies, and the closest one wins."""
+
+    def setUp(self):
+        super().setUp()
+        self.company = self.dir / "company"
+        self.experiments = self.company / "experiments"
+        self.experiments.mkdir(parents=True)
+        self.init()
+        self.run_report("config", "set", "root", str(self.experiments))
+
+    def test_the_closest_scope_wins_whole(self):
+        self.run_report(
+            "config", "set", "guidelines", "Company rules", "--scope", str(self.company)
+        )
+        self.run_report(
+            "kind",
+            "add",
+            "clips",
+            "--description",
+            "Clip walkthrough",
+            "--scope",
+            str(self.company),
+        )
+        one = self.experiments / "one"
+        one.mkdir()
+        self.run_report("config", "set", "guidelines", "Only for one", "--scope", str(one))
+        here = config.Settings(str(one / "report"))
+        self.assertEqual(here.data["guidelines"], "Only for one")  # replaces, never adds up
+        self.assertIn("clips", here.data["kinds"])  # kinds from further out still apply
+        self.assertEqual(here.sources["guidelines"], str(one / ".bunko" / "report.json"))
+        self.assertEqual(here.sources["kinds.clips"], str(self.company / ".bunko" / "report.json"))
+        self.assertEqual(here.sources["theme"], config.user_path())
+        self.assertEqual(here.sources["kinds.results"], "built-in")
+        other = config.Settings(str(self.experiments / "two"))
+        self.assertEqual(other.data["guidelines"], "Company rules")
+
+    def test_a_scope_above_the_root_applies_wherever_the_agent_started(self):
+        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        result, _, _ = self.run_report(
+            "new", "explainer", "Gates", "--workspace", "gates"
+        )  # cwd is elsewhere
+        self.assertEqual(result["theme"], "brief")
+        self.assertIn('content="brief"', pathlib.Path(result["report"]).read_text())
+
+    def test_scope_choices(self):
+        saved, _, _ = self.run_report("config", "set", "layout", "project", "--scope", "user")
+        self.assertEqual(saved["saved"], config.user_path())
+        _, _, err = self.run_report(
+            "config", "set", "layout", "project", "--scope", "/no/such", ok=False
+        )
+        self.assertIn("No folder", err)
+        _, code, _ = self.run_report(
+            "config", "set", "layout", "project", "--scope", "user", "--project", ok=False
+        )
+        self.assertEqual(code, 2)  # one or the other
+
+    def test_themes_live_in_a_scope_and_are_checked_there(self):
+        made, _, _ = self.run_report(
+            "theme", "new", "company", "--from", "brief", "--scope", str(self.company)
+        )
+        self.assertEqual(made["created"], str(self.company / ".bunko" / "themes" / "company"))
+        self.run_report(
+            "theme", "use", "company", "--scope", str(self.company)
+        )  # from a cwd that can't see it
+        _, _, err = self.run_report("theme", "use", "company", ok=False)
+        self.assertIn("No theme named 'company'", err)  # not at the user scope
+        result, _, _ = self.run_report("new", "explainer", "Gates", "--workspace", "gates")
+        self.assertEqual(result["theme"], "company")
+
+    def test_show_says_where_each_setting_comes_from(self):
+        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        shown, _, _ = self.run_report("config", "show", "--at", str(self.experiments))
+        self.assertEqual(
+            shown["scopes"], [config.user_path(), str(self.company / ".bunko" / "report.json")]
+        )
+        self.assertEqual(shown["from"]["theme"], str(self.company / ".bunko" / "report.json"))
+        self.assertEqual(shown["from"]["root"], config.user_path())
+
+    def test_a_workspace_reached_through_a_symlinked_root_keeps_its_scopes(self):
+        drive = self.dir / "drive"
+        (drive / "exp1").mkdir(parents=True)
+        self.experiments.rmdir()
+        self.experiments.symlink_to(drive)
+        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        os.chdir(drive / "exp1")  # the real path, as a shell might report it
+        result, _, _ = self.run_report("new", "explainer", "Gates")
+        self.assertEqual(result["workspace"], str(self.experiments / "exp1"))
+        self.assertEqual(result["theme"], "brief")
+
+
 class Kinds(Case):
     def test_add_edit_remove(self):
         self.init()

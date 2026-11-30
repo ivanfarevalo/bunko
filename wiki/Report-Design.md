@@ -54,7 +54,7 @@ server is a separate question, covered under [Related](#related-several-folders-
 
 ## Configuration
 
-Two levels, as with Git: per user and per project.
+Per user and per folder. *Since 2026-11-29: any folder can be a scope; see "Settings scopes" below.*
 
 - **User:** `~/.config/bunko/report.json`
 - **Project:** `.bunko/report.json`, found by walking up from the working folder.
@@ -233,3 +233,16 @@ they're found. It doesn't manage projects or agent instructions.
   starter files.
 - The test for a new feature: does it help someone find, read, or present
   what was written?
+
+## Settings scopes: closest wins (2026-11-29)
+
+A `.bunko/` folder anywhere is a scope for the reports under it, beside the
+user's own file. Settings come from every scope above a report, and the
+closest wins, whole. We chose this over stacking (guidelines adding up from
+each level) so a reader can always answer "which rules apply here?" from one
+place, and no two levels can contradict each other at writing time. The cost
+is that a narrower scope must repeat what it wants to keep from further out;
+the agent handles that when the change is made, by showing what would be
+replaced. Settings are found from the report's folder, not the working
+folder, and `config show --at` names the source of each one. The `/report`
+skill asks where each change applies, defaulting to the folder Bunko serves.

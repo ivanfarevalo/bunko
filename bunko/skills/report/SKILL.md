@@ -33,8 +33,23 @@ Run `bunko report config show`.
 - **Keep every settings change in Bunko, never only in this conversation.**
   When the user asks for a change ("put write-ups in notes/", "add a kind for
   weekly updates", "use system fonts"), confirm it, then save it with
-  `bunko report kind|layout|theme|config …`. Add `--project` when the change
-  belongs to the current project rather than to the user.
+  `bunko report kind|layout|theme|config … --scope …`.
+- **Every change has a scope: where it applies.** Settings can live with the
+  user (`--scope user`, everywhere they work) or in any folder
+  (`--scope FOLDER`, for every report under it). For each setting, the
+  closest scope wins whole: guidelines at a narrower scope replace the
+  broader ones, they don't add to them. Kinds and layouts are settled by name.
+  - Unless the user already said where, ask in one short question, with a
+    default. Offer: the folder Bunko serves that holds the reports (from
+    `bunko servers`; the usual home for a team's or project's settings, and
+    the default), just this workspace, or the user everywhere. Name the real
+    folders. If there's only one sensible place, say where and don't ask.
+  - Before saving at a narrower scope, run
+    `bunko report config show --at FOLDER`. Its `from` says which scope each
+    setting comes from. If the change would replace something from further
+    out, show the user what they'd replace, and fold in what they want to
+    keep.
+  - Afterwards, tell the user the file it was saved in.
 
 ## 2. Kind
 

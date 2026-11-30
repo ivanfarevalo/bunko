@@ -1,8 +1,8 @@
-"""Report settings: built-in defaults, then the user's file, then the project's.
+"""Report settings, in scopes: built-in defaults, the user's file, then a .bunko/report.json in any folder.
 
-User settings live in ~/.config/bunko/report.json, and a project can override
-them with .bunko/report.json in its folder or any parent, as Git layers its
-config. Kinds and layouts merge by name, so adding one never hides the others.
+Settings for a report come from every scope that covers its folder, outermost first, and the closest one wins:
+a setting replaces the same setting from further out, whole. Kinds and layouts are settled by name, so adding one
+never hides the others, and null removes one. The user's file is ~/.config/bunko/report.json.
 """
 
 from __future__ import annotations
@@ -39,17 +39,51 @@ def user_path() -> str:
     return os.path.join(config_dir(), FILE)
 
 
-def project_path(start: str | None = None) -> str | None:
-    """The nearest .bunko/report.json at or above `start`, if any."""
-    folder = os.path.abspath(start or os.getcwd())
+def scope_dirs(start: str | None = None) -> list:
+    """Every .bunko folder at or above `start`, outermost first. Each is a scope: settings, themes, or both."""
+    found = []
+    folder = os.path.abspath(os.path.expanduser(start or os.getcwd()))
     while True:
-        candidate = os.path.join(folder, PROJECT_DIR, FILE)
-        if os.path.isfile(candidate):
-            return candidate
+        candidate = os.path.join(folder, PROJECT_DIR)
+        if os.path.isdir(candidate):
+            found.append(candidate)
         parent = os.path.dirname(folder)
         if parent == folder:
-            return None
+            return found[::-1]
         folder = parent
+
+
+def scope_files(start: str | None = None) -> list:
+    """Every .bunko/report.json at or above `start`, outermost first."""
+    return [
+        os.path.join(folder, FILE)
+        for folder in scope_dirs(start)
+        if os.path.isfile(os.path.join(folder, FILE))
+    ]
+
+
+def scope_file(scope: str | None, start: str | None = None) -> str:
+    """The file a change goes to. scope: "user" (or None), "project" (the nearest existing scope at or above the
+    working folder, else that folder), or a folder."""
+    if scope in (None, "user"):
+        return user_path()
+    if scope == "project":
+        nearest = scope_dirs(start)
+        here = os.path.abspath(start or os.getcwd())
+        return os.path.join(nearest[-1], FILE) if nearest else os.path.join(here, PROJECT_DIR, FILE)
+    folder = os.path.abspath(os.path.expanduser(scope))
+    if not os.path.isdir(folder):
+        raise ConfigError(f"No folder {folder} for --scope; use user, or an existing folder")
+    return os.path.join(folder, PROJECT_DIR, FILE)
+
+
+def scope_folder(scope: str | None) -> str | None:
+    """The folder a scope covers, so settings can be checked as they apply there; None for the user scope."""
+    if scope in (None, "user"):
+        return None
+    if scope == "project":
+        return os.path.dirname(os.path.dirname(scope_file("project")))
+    return os.path.abspath(os.path.expanduser(scope))
 
 
 def read(path: str | None) -> dict:
@@ -78,43 +112,59 @@ def write(path: str, data: dict, private: bool = True) -> None:
     os.replace(temp, path)
 
 
-def merge(base: dict, override: dict) -> dict:
+def merge(base: dict, override: dict, sources: dict | None = None, source: str = "") -> dict:
+    """override on top of base, the closest scope winning; records in sources where each setting came from."""
     out = copy.deepcopy(base)
     for key, value in override.items():
         if key in ("kinds", "layouts") and isinstance(value, dict):
             out.setdefault(key, {})
             for name, entry in value.items():
                 if entry is None:
-                    out[key].pop(name, None)  # a project can remove a kind
+                    out[key].pop(name, None)  # a scope can remove a kind
+                    if sources is not None:
+                        sources.pop(f"{key}.{name}", None)
                 else:
                     out[key][name] = entry
+                    if sources is not None:
+                        sources[f"{key}.{name}"] = source
         else:
             out[key] = value
+            if sources is not None:
+                sources[key] = source
     return out
 
 
 class Settings:
-    """The effective settings, and where each layer comes from."""
+    """The settings in effect for reports in a folder (by default the working one), and where each came from."""
 
     def __init__(self, start: str | None = None):
         self.user_file = user_path()
-        self.project_file = project_path(start)
         self.user = read(self.user_file)
-        self.project = read(self.project_file)
-        self.data = merge(merge(DEFAULTS, self.user), self.project)
+        self.folders = scope_dirs(start)  # outermost first
+        self.scopes = [(path, read(path)) for path in scope_files(start)]
+        self.sources = {}
+        self.data = merge({}, DEFAULTS, self.sources, "built-in")
+        for path, layer in [(self.user_file, self.user), *self.scopes]:
+            self.data = merge(self.data, layer, self.sources, path)
 
     @property
     def configured(self) -> bool:
-        return bool(self.user or self.project)
+        return bool(self.user or any(layer for _, layer in self.scopes))
+
+    @property
+    def scope_dirs(self) -> list:
+        """The .bunko folders that apply, closest first."""
+        return self.folders[::-1]
 
     @property
     def root(self) -> str:
-        """Absolute. A relative root is relative to the project folder that set it, or to home."""
+        """Absolute. A relative root is relative to the folder of the scope that set it, or to home."""
         root = os.path.expanduser(self.data["root"])
         if os.path.isabs(root):
             return os.path.normpath(root)
-        if "root" in self.project and self.project_file:
-            base = os.path.dirname(os.path.dirname(self.project_file))
+        source = self.sources.get("root", "")
+        if source.endswith(os.path.join(PROJECT_DIR, FILE)):
+            base = os.path.dirname(os.path.dirname(source))
         else:
             base = os.path.expanduser("~")
         return os.path.normpath(os.path.join(base, root))
@@ -156,15 +206,10 @@ class Settings:
         return places.get(kind, places.get("*", ""))
 
 
-def update(change, project: bool = False, start: str | None = None) -> str:
-    """Apply change(data) to the user or project file, and return the file's path."""
-    if project:
-        path = project_path(start) or os.path.join(
-            os.path.abspath(start or os.getcwd()), PROJECT_DIR, FILE
-        )
-    else:
-        path = user_path()
+def update(change, scope: str | None = None) -> str:
+    """Apply change(data) to a scope's file, and return the file's path."""
+    path = scope_file(scope)
     data = read(path)
     change(data)
-    write(path, data, private=not project)
+    write(path, data, private=path == user_path())
     return path

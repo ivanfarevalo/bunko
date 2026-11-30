@@ -38,7 +38,8 @@ def current(settings: Settings, cwd: str | None = None) -> str | None:
     root = os.path.realpath(settings.root)
     if here == root or os.path.commonpath([root, here]) != root:
         return None
-    return os.path.join(root, os.path.relpath(here, root).split(os.sep)[0])
+    # Under the root as configured, not its real path, so links and folder scopes see it where the server does.
+    return os.path.join(settings.root, os.path.relpath(here, root).split(os.sep)[0])
 
 
 def resolve(settings: Settings, workspace: str | None, cwd: str | None = None):
@@ -145,12 +146,13 @@ def new(
     settings: Settings, kind: str, title: str, workspace: str | None = None, cwd: str | None = None
 ) -> dict:
     """Find or create the workspace and the report file. Never overwrites a report."""
-    definition = settings.kind(kind)
     path, exists = resolve(settings, workspace, cwd)
     if path is None:
         raise ConfigError(
             f"Not inside a workspace. Pass --workspace with a name (a new folder under {settings.root}) or a path."
         )
+    settings = Settings(path)  # the scopes that cover the workspace
+    definition = settings.kind(kind)
     created = [] if exists else create(settings, path)
     report = report_path(settings, path, kind, title)
     result = {

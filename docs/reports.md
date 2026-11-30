@@ -43,12 +43,21 @@ commands below, so it applies to every later session and every agent.
 
 ## Settings
 
-Settings come in two levels, as with Git:
+Settings live in scopes:
 
-| File | Scope |
+| File | Applies to |
 |---|---|
 | `~/.config/bunko/report.json` | You, everywhere |
-| `.bunko/report.json` in a project or any parent folder | That project, for everyone who has it. Overrides your settings. |
+| `.bunko/report.json` in any folder | Every report under that folder, for everyone who has it |
+
+A report gets its settings from every scope that covers its folder, and **the
+closest one wins**: a setting in `~/work/client/.bunko/` replaces the same
+setting from your own file, and one in an experiment's folder replaces both.
+Nothing adds up across scopes, so there's always one answer to "which
+guidelines apply here?". Kinds and layouts are settled by name, so a folder
+can add a kind without hiding the others. `bunko report config show --at
+FOLDER` lists the scopes in effect there, and `from` says where each setting
+comes from. A folder's `.bunko/themes/` holds themes for the reports under it.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -60,8 +69,10 @@ Settings come in two levels, as with Git:
 | `kinds` | six, see below | Types of report, merged by name across the levels |
 | `layouts` | simple, project, experiment | Workspace layouts, merged by name |
 
-Change them with the commands (add `--project` for the project level), or edit
-the JSON. A project can remove a kind or layout by setting it to `null`.
+Change them with the commands, which save to your own file unless you pass
+`--scope FOLDER` (or `--project`, the nearest scope at or above the working
+folder). Or edit the JSON. A scope can remove a kind or layout by setting it to
+`null`. With `/report`, the agent asks where a change should apply.
 
 ## Kinds
 
@@ -170,10 +181,11 @@ A theme can leave out any file and use house's instead.
 ```bash
 bunko report theme new mine --from house    # copy into ~/.config/bunko/themes/mine
 bunko report theme use mine
+bunko report theme new client --from house --scope ~/work/client   # a theme for one folder's reports
 ```
 
-Themes are found in the project's `.bunko/themes/`, then
-`~/.config/bunko/themes/`, then the built-in ones.
+Themes are found in the closest scope's `.bunko/themes/` first, then further
+out, then `~/.config/bunko/themes/`, then the built-in ones.
 
 Each report carries its own copy of its theme, between
 `<!-- bunko:theme -->` markers, so it opens anywhere. When a theme improves,
@@ -189,7 +201,7 @@ Every command prints JSON.
 | Command | Does |
 |---|---|
 | `bunko report init [--root R] [--layout L] [--theme T] [--fonts F]` | First-time setup |
-| `bunko report config show` / `config set KEY VALUE` | Read or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
+| `bunko report config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko report kind list\|presets\|add\|edit\|remove` | Manage kinds |
 | `bunko report layout list\|add\|edit\|remove\|use` | Manage layouts |
 | `bunko report theme list\|new\|use` | Manage themes |
