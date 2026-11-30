@@ -170,7 +170,10 @@ Bunko. See [Report design](Report-Design.md).
   path-based lookup (links, workspaces, scopes, builders) has to treat the
   real path and the configured one as the same place.
 
-**Next.** Release 0.4.0. Then set up Resideo reports with the overlay player
+**Released 0.4.0** on 2026-11-30: on PyPI, and as a GitHub release with
+`bunko.pyz` and `install.sh`.
+
+**Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh
 machine, and on to `bundle`, the Reports sidebar section, and the Claude Code
 plugin.

@@ -16,7 +16,7 @@ the [README](../README.md) covers installing and launching.
 
 ## Status
 
-**Version 0.3.0** released, **0.4.0** prepared. As of 2026-11-29:
+**Version 0.4.0**, released 2026-11-30. As of that day:
 
 - Public at [github.com/ivanfarevalo/bunko](https://github.com/ivanfarevalo/bunko),
   with CI on Linux and macOS and a tag-driven release workflow.
@@ -24,7 +24,7 @@ the [README](../README.md) covers installing and launching.
   books" in Japanese) on 2026-11-24.
 - Released 0.3.0 on 2026-11-26: `uvx bunko`, `uv tool install bunko`, or the
   `install.sh` one-liner.
-- 0.4.0, the companion for AI agents, is ready to release: `bunko link` and
+- Released 0.4.0 on 2026-11-30, the companion for AI agents: `bunko link` and
   `/bunko` (documents), in use for Ivan's experiment reports. See
   [Phases](Phases.md#phase-5-a-companion-for-ai-agents-040-2026-11-26-to-2026-11-29).
 
