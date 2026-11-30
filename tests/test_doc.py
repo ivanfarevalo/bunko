@@ -1,4 +1,4 @@
-"""bunko report: settings, themes, workspaces, rendering, checks, and the skill.
+"""bunko doc: settings, themes, workspaces, rendering, checks, and the skill.
 
 Run with: python3 -m unittest discover -s tests
 """
@@ -17,8 +17,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from bunko import skills
-from bunko.report import check, config, themes, workspace
-from bunko.report.cli import main as report_main
+from bunko.doc import check, config, themes, workspace
+from bunko.doc.cli import main as doc_main
 
 
 class Case(unittest.TestCase):
@@ -46,12 +46,12 @@ class Case(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_report(self, *argv, ok=True):
+    def run_doc(self, *argv, ok=True):
         out, err = io.StringIO(), io.StringIO()
         code = 0
         with redirect_stdout(out), redirect_stderr(err):
             try:
-                report_main(list(argv))
+                doc_main(list(argv))
             except SystemExit as exit:
                 code = exit.code if isinstance(exit.code, int) else 1
                 if not isinstance(exit.code, int):
@@ -62,7 +62,7 @@ class Case(unittest.TestCase):
         return (json.loads(text) if text.strip() else None), code, err.getvalue()
 
     def init(self, *extra):
-        return self.run_report("init", "--root", str(self.root), *extra)[0]
+        return self.run_doc("init", "--root", str(self.root), *extra)[0]
 
 
 class Settings(Case):
@@ -91,9 +91,7 @@ class Settings(Case):
         self.init()
         project = self.work / ".bunko"
         project.mkdir()
-        (project / "report.json").write_text(
-            json.dumps({"root": "out", "kinds": {"explainer": None}})
-        )
+        (project / "doc.json").write_text(json.dumps({"root": "out", "kinds": {"explainer": None}}))
         (self.work / "deep").mkdir()
         settings = config.Settings(str(self.work / "deep"))
         self.assertEqual(
@@ -103,20 +101,42 @@ class Settings(Case):
         self.assertIn("results", settings.data["kinds"])
 
     def test_project_settings_are_shared_files(self):
-        out, _, _ = self.run_report("config", "set", "layout", "experiment", "--project")
-        self.assertEqual(out["saved"], str(self.work / ".bunko" / "report.json"))
+        out, _, _ = self.run_doc("config", "set", "layout", "experiment", "--project")
+        self.assertEqual(out["saved"], str(self.work / ".bunko" / "doc.json"))
         self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o644)
 
     def test_bad_values_are_refused(self):
-        _, code, err = self.run_report("config", "set", "layout", "nope", ok=False)
+        _, code, err = self.run_doc("config", "set", "layout", "nope", ok=False)
         self.assertEqual(code, 1)
         self.assertIn("No layout named 'nope'", err)
-        _, code, err = self.run_report("config", "set", "theme", "nope", ok=False)
+        _, code, err = self.run_doc("config", "set", "theme", "nope", ok=False)
         self.assertIn("No theme named 'nope'", err)
 
 
+class OldSettingsFile(Case):
+    def test_report_json_is_read_then_moved_to_doc_json_on_the_next_change(self):
+        old = self.dir / "config" / "bunko" / "report.json"
+        old.parent.mkdir(parents=True)
+        old.write_text(json.dumps({"root": str(self.root), "layout": "experiment"}))
+        self.assertEqual(config.Settings().data["layout"], "experiment")
+        saved, _, _ = self.run_doc("config", "set", "theme", "brief")
+        new = self.dir / "config" / "bunko" / "doc.json"
+        self.assertEqual(saved["saved"], str(new))
+        self.assertFalse(old.exists())
+        self.assertEqual(json.loads(new.read_text())["layout"], "experiment")
+        self.assertEqual(os.stat(new).st_mode & 0o777, 0o600)
+
+    def test_the_old_command_name_still_works(self):
+        from bunko import cli
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cli.main(["report", "config", "show"])
+        self.assertIn('"settings"', out.getvalue())
+
+
 class Scopes(Case):
-    """Folder scopes: every .bunko/report.json above a report applies, and the closest one wins."""
+    """Folder scopes: every .bunko/doc.json above a document applies, and the closest one wins."""
 
     def setUp(self):
         super().setUp()
@@ -124,13 +144,11 @@ class Scopes(Case):
         self.experiments = self.company / "experiments"
         self.experiments.mkdir(parents=True)
         self.init()
-        self.run_report("config", "set", "root", str(self.experiments))
+        self.run_doc("config", "set", "root", str(self.experiments))
 
     def test_the_closest_scope_wins_whole(self):
-        self.run_report(
-            "config", "set", "guidelines", "Company rules", "--scope", str(self.company)
-        )
-        self.run_report(
+        self.run_doc("config", "set", "guidelines", "Company rules", "--scope", str(self.company))
+        self.run_doc(
             "kind",
             "add",
             "clips",
@@ -141,57 +159,57 @@ class Scopes(Case):
         )
         one = self.experiments / "one"
         one.mkdir()
-        self.run_report("config", "set", "guidelines", "Only for one", "--scope", str(one))
+        self.run_doc("config", "set", "guidelines", "Only for one", "--scope", str(one))
         here = config.Settings(str(one / "report"))
         self.assertEqual(here.data["guidelines"], "Only for one")  # replaces, never adds up
         self.assertIn("clips", here.data["kinds"])  # kinds from further out still apply
-        self.assertEqual(here.sources["guidelines"], str(one / ".bunko" / "report.json"))
-        self.assertEqual(here.sources["kinds.clips"], str(self.company / ".bunko" / "report.json"))
+        self.assertEqual(here.sources["guidelines"], str(one / ".bunko" / "doc.json"))
+        self.assertEqual(here.sources["kinds.clips"], str(self.company / ".bunko" / "doc.json"))
         self.assertEqual(here.sources["theme"], config.user_path())
         self.assertEqual(here.sources["kinds.results"], "built-in")
         other = config.Settings(str(self.experiments / "two"))
         self.assertEqual(other.data["guidelines"], "Company rules")
 
     def test_a_scope_above_the_root_applies_wherever_the_agent_started(self):
-        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
-        result, _, _ = self.run_report(
+        self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
+        result, _, _ = self.run_doc(
             "new", "explainer", "Gates", "--workspace", "gates"
         )  # cwd is elsewhere
         self.assertEqual(result["theme"], "brief")
-        self.assertIn('content="brief"', pathlib.Path(result["report"]).read_text())
+        self.assertIn('content="brief"', pathlib.Path(result["document"]).read_text())
 
     def test_scope_choices(self):
-        saved, _, _ = self.run_report("config", "set", "layout", "project", "--scope", "user")
+        saved, _, _ = self.run_doc("config", "set", "layout", "project", "--scope", "user")
         self.assertEqual(saved["saved"], config.user_path())
-        _, _, err = self.run_report(
+        _, _, err = self.run_doc(
             "config", "set", "layout", "project", "--scope", "/no/such", ok=False
         )
         self.assertIn("No folder", err)
-        _, code, _ = self.run_report(
+        _, code, _ = self.run_doc(
             "config", "set", "layout", "project", "--scope", "user", "--project", ok=False
         )
         self.assertEqual(code, 2)  # one or the other
 
     def test_themes_live_in_a_scope_and_are_checked_there(self):
-        made, _, _ = self.run_report(
+        made, _, _ = self.run_doc(
             "theme", "new", "company", "--from", "brief", "--scope", str(self.company)
         )
         self.assertEqual(made["created"], str(self.company / ".bunko" / "themes" / "company"))
-        self.run_report(
+        self.run_doc(
             "theme", "use", "company", "--scope", str(self.company)
         )  # from a cwd that can't see it
-        _, _, err = self.run_report("theme", "use", "company", ok=False)
+        _, _, err = self.run_doc("theme", "use", "company", ok=False)
         self.assertIn("No theme named 'company'", err)  # not at the user scope
-        result, _, _ = self.run_report("new", "explainer", "Gates", "--workspace", "gates")
+        result, _, _ = self.run_doc("new", "explainer", "Gates", "--workspace", "gates")
         self.assertEqual(result["theme"], "company")
 
     def test_show_says_where_each_setting_comes_from(self):
-        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
-        shown, _, _ = self.run_report("config", "show", "--at", str(self.experiments))
+        self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
+        shown, _, _ = self.run_doc("config", "show", "--at", str(self.experiments))
         self.assertEqual(
-            shown["scopes"], [config.user_path(), str(self.company / ".bunko" / "report.json")]
+            shown["scopes"], [config.user_path(), str(self.company / ".bunko" / "doc.json")]
         )
-        self.assertEqual(shown["from"]["theme"], str(self.company / ".bunko" / "report.json"))
+        self.assertEqual(shown["from"]["theme"], str(self.company / ".bunko" / "doc.json"))
         self.assertEqual(shown["from"]["root"], config.user_path())
 
     def test_the_real_path_behind_a_symlinked_root_gets_the_same_settings(self):
@@ -199,7 +217,7 @@ class Scopes(Case):
         (drive / "exp1").mkdir(parents=True)
         self.experiments.rmdir()
         self.experiments.symlink_to(drive)
-        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
         for path in (self.experiments / "exp1", drive / "exp1", drive / "exp1" / "not yet made"):
             self.assertEqual(config.Settings(str(path)).data["theme"], "brief", path)
         self.assertEqual(
@@ -211,8 +229,8 @@ class Scopes(Case):
         drive.mkdir()
         self.experiments.rmdir()
         self.experiments.symlink_to(drive)
-        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
-        result, _, _ = self.run_report("new", "results", "Speed", "--workspace", "gates")
+        self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
+        result, _, _ = self.run_doc("new", "results", "Speed", "--workspace", "gates")
         real_builder = os.path.realpath(result["builder"])
         self.assertTrue(real_builder.startswith(str(drive)))
         shim = self.dir / "bin" / "bunko"  # the builder calls bunko from PATH
@@ -224,7 +242,7 @@ class Scopes(Case):
         import subprocess
 
         subprocess.run([sys.executable, real_builder], env=env, check=True, capture_output=True)
-        page = pathlib.Path(result["report"]).read_text()
+        page = pathlib.Path(result["document"]).read_text()
         self.assertIn('content="brief"', page)
         self.assertIn("python3 build/speed.py", page)  # relative, whichever path ran it
 
@@ -233,9 +251,9 @@ class Scopes(Case):
         (drive / "exp1").mkdir(parents=True)
         self.experiments.rmdir()
         self.experiments.symlink_to(drive)
-        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
         os.chdir(drive / "exp1")  # the real path, as a shell might report it
-        result, _, _ = self.run_report("new", "explainer", "Gates")
+        result, _, _ = self.run_doc("new", "explainer", "Gates")
         self.assertEqual(result["workspace"], str(self.experiments / "exp1"))
         self.assertEqual(result["theme"], "brief")
 
@@ -243,7 +261,7 @@ class Scopes(Case):
 class Kinds(Case):
     def test_add_edit_remove(self):
         self.init()
-        added, _, _ = self.run_report(
+        added, _, _ = self.run_doc(
             "kind",
             "add",
             "weekly",
@@ -256,7 +274,7 @@ class Kinds(Case):
         )
         self.assertEqual(added["kind"]["weekly"]["sections"], ["Done", "Next"])
         self.assertFalse(added["kind"]["weekly"]["builder"])
-        edited, _, _ = self.run_report(
+        edited, _, _ = self.run_doc(
             "kind",
             "edit",
             "weekly",
@@ -269,43 +287,43 @@ class Kinds(Case):
         self.assertTrue(edited["kind"]["weekly"]["builder"])
         self.assertEqual(edited["kind"]["weekly"]["description"], "Weekly status")
         self.assertEqual(edited["kind"]["weekly"]["audience"], "my manager")
-        edited, _, _ = self.run_report("kind", "edit", "weekly", "--guidelines", "Two pages")
+        edited, _, _ = self.run_doc("kind", "edit", "weekly", "--guidelines", "Two pages")
         self.assertTrue(edited["kind"]["weekly"]["builder"])  # untouched when the flag is absent
-        _, _code, err = self.run_report("kind", "add", "weekly", "--description", "x", ok=False)
+        _, _code, err = self.run_doc("kind", "add", "weekly", "--description", "x", ok=False)
         self.assertIn("exists", err)
-        self.run_report("kind", "remove", "results")
+        self.run_doc("kind", "remove", "results")
         self.assertNotIn("results", config.Settings().data["kinds"])
 
     def test_presets(self):
         self.init()
-        presets, _, _ = self.run_report("kind", "presets")
+        presets, _, _ = self.run_doc("kind", "presets")
         self.assertEqual(sorted(presets), ["comparison", "postmortem", "runbook"])
-        added, _, _ = self.run_report(
+        added, _, _ = self.run_doc(
             "kind", "add", "oncall", "--preset", "runbook", "--audience", "the on-call engineer"
         )
         self.assertEqual(added["kind"]["oncall"]["sections"][0], "When to use this")
         self.assertEqual(added["kind"]["oncall"]["audience"], "the on-call engineer")
-        _, _code, err = self.run_report("kind", "add", "x", "--preset", "nope", ok=False)
+        _, _code, err = self.run_doc("kind", "add", "x", "--preset", "nope", ok=False)
         self.assertIn("No preset named", err)
 
     def test_add_needs_a_description(self):
-        _, _code, err = self.run_report("kind", "add", "thing", ok=False)
+        _, _code, err = self.run_doc("kind", "add", "thing", ok=False)
         self.assertIn("--description", err)
 
 
 class Layouts(Case):
     def test_add_and_use(self):
         self.init()
-        self.run_report(
+        self.run_doc(
             "layout", "add", "client", "--folder", "{slug}", "--subdirs", "out", "--place", "*=out"
         )
-        self.run_report("layout", "use", "client")
-        result, _, _ = self.run_report("new", "write-up", "Kickoff", "--workspace", "Acme")
-        self.assertEqual(result["report"], str(self.root / "acme" / "out" / "kickoff.html"))
+        self.run_doc("layout", "use", "client")
+        result, _, _ = self.run_doc("new", "write-up", "Kickoff", "--workspace", "Acme")
+        self.assertEqual(result["document"], str(self.root / "acme" / "out" / "kickoff.html"))
 
     def test_copy_a_layout_and_change_it(self):
         self.init()
-        added, _, _ = self.run_report(
+        added, _, _ = self.run_doc(
             "layout",
             "add",
             "mine",
@@ -328,13 +346,13 @@ class Layouts(Case):
 
     def test_in_use_layouts_stay(self):
         self.init()
-        _, _code, err = self.run_report("layout", "remove", "simple", ok=False)
+        _, _code, err = self.run_doc("layout", "remove", "simple", ok=False)
         self.assertIn("in use", err)
 
     def test_bad_patterns(self):
-        _, _code, err = self.run_report("layout", "add", "x", "--folder", "{oops}", ok=False)
+        _, _code, err = self.run_doc("layout", "add", "x", "--folder", "{oops}", ok=False)
         self.assertIn("Bad folder pattern", err)
-        _, _code, err = self.run_report(
+        _, _code, err = self.run_doc(
             "layout", "add", "x", "--folder", "{slug}", "--place", "notes", ok=False
         )
         self.assertIn("KIND=DIR", err)
@@ -343,12 +361,12 @@ class Layouts(Case):
 class Workspaces(Case):
     def test_simple_layout(self):
         self.init()
-        result, _, _ = self.run_report(
+        result, _, _ = self.run_doc(
             "new", "explainer", "How the Gate Works!", "--workspace", "Gate tuning"
         )
         self.assertTrue(result["workspace_created"])
         self.assertEqual(
-            result["report"], str(self.root / "gate-tuning" / "how-the-gate-works.html")
+            result["document"], str(self.root / "gate-tuning" / "how-the-gate-works.html")
         )
         self.assertIsNone(result["builder"])
         self.assertIsNone(result["link"])
@@ -361,13 +379,11 @@ class Workspaces(Case):
 
     def test_project_layout(self):
         self.init("--layout", "project")
-        result, _, _ = self.run_report(
-            "new", "proposal", "Move to Tailscale", "--workspace", "infra"
-        )
-        notes, _, _ = self.run_report("new", "write-up", "Kickoff", "--workspace", "infra")
+        result, _, _ = self.run_doc("new", "proposal", "Move to Tailscale", "--workspace", "infra")
+        notes, _, _ = self.run_doc("new", "write-up", "Kickoff", "--workspace", "infra")
         folder = self.root / "infra"
-        self.assertEqual(result["report"], str(folder / "reports" / "move-to-tailscale.html"))
-        self.assertEqual(notes["report"], str(folder / "notes" / "kickoff.html"))
+        self.assertEqual(result["document"], str(folder / "reports" / "move-to-tailscale.html"))
+        self.assertEqual(notes["document"], str(folder / "notes" / "kickoff.html"))
         self.assertTrue((folder / "reports" / "build").is_dir())
         self.assertIn("**Purpose:**", (folder / "README.md").read_text())
 
@@ -376,15 +392,13 @@ class Workspaces(Case):
         with mock.patch.object(
             workspace, "today", return_value=workspace.datetime.date(2026, 11, 28)
         ):
-            result, _, _ = self.run_report(
+            result, _, _ = self.run_doc(
                 "new", "results", "Speed vs accuracy", "--workspace", "gate tuning"
             )
-            notes, _, _ = self.run_report(
-                "new", "write-up", "Session", "--workspace", "gate tuning"
-            )
+            notes, _, _ = self.run_doc("new", "write-up", "Session", "--workspace", "gate tuning")
         folder = self.root / "20261128_gate-tuning"
         self.assertEqual(sorted(os.listdir(folder))[:4], ["README.md", "configs", "data", "notes"])
-        self.assertEqual(result["report"], str(folder / "report" / "speed-vs-accuracy.html"))
+        self.assertEqual(result["document"], str(folder / "report" / "speed-vs-accuracy.html"))
         self.assertEqual(
             result["builder"], str(folder / "report" / "build" / "speed_vs_accuracy.py")
         )
@@ -395,46 +409,46 @@ class Workspaces(Case):
             str(self.root), builder
         )  # paths relative to the script, so the workspace can move
         self.assertIn('"title": "Question and setup"', builder)
-        self.assertEqual(notes["report"], str(folder / "notes" / "session.html"))
+        self.assertEqual(notes["document"], str(folder / "notes" / "session.html"))
         self.assertEqual(notes["workspace"], str(folder))  # the dated folder is found again by name
 
     def test_existing_reports_are_never_overwritten(self):
         self.init()
-        first, _, _ = self.run_report("new", "write-up", "Notes", "--workspace", "w")
-        pathlib.Path(first["report"]).write_text("edited by hand")
-        again, _, _ = self.run_report("new", "write-up", "Notes", "--workspace", "w")
+        first, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
+        pathlib.Path(first["document"]).write_text("edited by hand")
+        again, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
         self.assertTrue(again["existed"])
-        self.assertEqual(pathlib.Path(first["report"]).read_text(), "edited by hand")
+        self.assertEqual(pathlib.Path(first["document"]).read_text(), "edited by hand")
 
     def test_current_workspace_from_the_working_folder(self):
         self.init()
-        first, _, _ = self.run_report("new", "write-up", "Notes", "--workspace", "w")
+        first, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
         os.chdir(pathlib.Path(first["workspace"]))
-        result, _, _ = self.run_report("new", "explainer", "More")
+        result, _, _ = self.run_doc("new", "explainer", "More")
         self.assertEqual(result["workspace"], first["workspace"])
         os.chdir(self.work)
-        _, _code, err = self.run_report("new", "explainer", "More", ok=False)
+        _, _code, err = self.run_doc("new", "explainer", "More", ok=False)
         self.assertIn("Not inside a workspace", err)
 
     def test_unknown_kind(self):
         self.init()
-        _, _code, err = self.run_report("new", "memo", "x", "--workspace", "w", ok=False)
-        self.assertIn("No report kind named 'memo'", err)
+        _, _code, err = self.run_doc("new", "memo", "x", "--workspace", "w", ok=False)
+        self.assertIn("No document kind named 'memo'", err)
 
     def test_list_reads_meta_newest_first(self):
         self.init()
-        a, _, _ = self.run_report("new", "write-up", "Older", "--workspace", "w")
-        b, _, _ = self.run_report("new", "explainer", "Newer", "--workspace", "w")
+        a, _, _ = self.run_doc("new", "write-up", "Older", "--workspace", "w")
+        b, _, _ = self.run_doc("new", "explainer", "Newer", "--workspace", "w")
         text = (
-            pathlib.Path(b["report"])
+            pathlib.Path(b["document"])
             .read_text()
             .replace('"bunko:updated" content="', '"bunko:updated" content="9')
         )
-        pathlib.Path(b["report"]).write_text(text)
+        pathlib.Path(b["document"]).write_text(text)
         (pathlib.Path(a["workspace"]) / "plain.html").write_text("<p>not a report</p>")
-        listed, _, _ = self.run_report("list", "w")
-        self.assertEqual([item["title"] for item in listed["reports"]], ["Newer", "Older"])
-        self.assertEqual(listed["reports"][1]["kind"], "write-up")
+        listed, _, _ = self.run_doc("list", "w")
+        self.assertEqual([item["title"] for item in listed["documents"]], ["Newer", "Older"])
+        self.assertEqual(listed["documents"][1]["kind"], "write-up")
 
 
 class Rendering(Case):
@@ -474,10 +488,10 @@ class Rendering(Case):
         self.assertNotIn("Part", page)
 
     def test_system_fonts(self):
-        self.run_report("config", "set", "fonts", "system")
+        self.run_doc("config", "set", "fonts", "system")
         page = themes.Theme("house", config.Settings()).render(self.spec())
         self.assertNotIn("fonts.googleapis.com", page)
-        _, _code, err = self.run_report("config", "set", "fonts", "comic", ok=False)
+        _, _code, err = self.run_doc("config", "set", "fonts", "comic", ok=False)
         self.assertIn("fonts is one of", err)
 
     def test_brief_extends_house(self):
@@ -489,23 +503,23 @@ class Rendering(Case):
         page = brief.render(self.spec())
         self.assertNotIn('class="toc"', page)
         self.assertIn('<details class="provenance">', page)
-        copied, _, _ = self.run_report("theme", "new", "short", "--from", "brief")
+        copied, _, _ = self.run_doc("theme", "new", "short", "--from", "brief")
         self.assertIn("theme.json", copied["files"])
         self.assertNotIn(
             "provenance.html", copied["files"]
         )  # still comes from house, through brief
 
     def test_status_reports_use_brief_and_check_clean(self):
-        self.run_report("init", "--root", str(self.dir / "reports"))
-        result, _, _ = self.run_report("new", "status", "Week 48", "--workspace", "team")
+        self.run_doc("init", "--root", str(self.dir / "reports"))
+        result, _, _ = self.run_doc("new", "status", "Week 48", "--workspace", "team")
         self.assertEqual(result["theme"], "brief")
-        checked, _, _ = self.run_report("check", result["report"])
+        checked, _, _ = self.run_doc("check", result["document"])
         self.assertEqual(checked["errors"], 0)
 
     def test_restyle_updates_the_theme_and_keeps_the_content(self):
-        self.run_report("init", "--root", str(self.dir / "reports"))
-        result, _, _ = self.run_report("new", "status", "Week 48", "--workspace", "team")
-        path = pathlib.Path(result["report"])
+        self.run_doc("init", "--root", str(self.dir / "reports"))
+        result, _, _ = self.run_doc("new", "status", "Week 48", "--workspace", "team")
+        path = pathlib.Path(result["document"])
         current = path.read_text()
         self.assertIn('<meta name="bunko:theme" content="brief">', current)
         mine = "<style>.mine{color:red}</style>"
@@ -515,21 +529,21 @@ class Rendering(Case):
             .replace("</main>", mine + "</main>")
         )
         path.write_text(stale)
-        dry, _, _ = self.run_report("restyle", "--dry-run", str(path))
-        self.assertEqual((dry["reports"][0]["changed"], path.read_text()), (True, stale))
-        done, _, _ = self.run_report("restyle", str(path))
-        self.assertEqual(done["reports"][0]["theme"], "brief")
+        dry, _, _ = self.run_doc("restyle", "--dry-run", str(path))
+        self.assertEqual((dry["documents"][0]["changed"], path.read_text()), (True, stale))
+        done, _, _ = self.run_doc("restyle", str(path))
+        self.assertEqual(done["documents"][0]["theme"], "brief")
         page = path.read_text()
         self.assertNotIn("main.old-brief", page)
         self.assertIn("Shipped the gate.", page)
         self.assertIn(mine, page)  # a report's own styles are its own
-        again, _, _ = self.run_report("restyle", str(path))
-        self.assertFalse(again["reports"][0]["changed"])
+        again, _, _ = self.run_doc("restyle", str(path))
+        self.assertFalse(again["documents"][0]["changed"])
 
     def test_restyle_upgrades_a_report_made_before_the_theme_block_was_marked(self):
-        self.run_report("init", "--root", str(self.dir / "reports"))
-        result, _, _ = self.run_report("new", "explainer", "How gates work", "--workspace", "team")
-        path = pathlib.Path(result["report"])
+        self.run_doc("init", "--root", str(self.dir / "reports"))
+        result, _, _ = self.run_doc("new", "explainer", "How gates work", "--workspace", "team")
+        path = pathlib.Path(result["document"])
         old = (
             path.read_text()
             .replace("<!-- bunko:theme -->\n", "")
@@ -538,33 +552,33 @@ class Rendering(Case):
             .replace("nav.toc", "nav.old-toc")
         )
         path.write_text(old)
-        self.run_report("restyle", str(path))
+        self.run_doc("restyle", str(path))
         page = path.read_text()
         self.assertIn('<meta name="bunko:theme" content="house">\n<!-- bunko:theme -->', page)
         self.assertNotIn("nav.old-toc", page)
         self.assertEqual(page.count("<!-- bunko:theme -->"), 1)
-        checked, _, _ = self.run_report("check", str(path))
+        checked, _, _ = self.run_doc("check", str(path))
         self.assertEqual(checked["errors"], 0)
 
     def test_restyle_refuses_a_page_it_cannot_read(self):
         page = self.dir / "plain.html"
         page.write_text("<!doctype html><title>x</title><p>hand-made</p>")
-        _, _, err = self.run_report("restyle", str(page), ok=False)
+        _, _, err = self.run_doc("restyle", str(page), ok=False)
         self.assertIn("Can't find the theme", err)
 
     def test_render_command_keeps_the_created_date(self):
         output = self.dir / "page.html"
         spec = self.dir / "spec.json"
         spec.write_text(json.dumps(self.spec(meta={"kind": "results", "created": "2020-01-01"})))
-        self.run_report("render", str(spec), "-o", str(output))
+        self.run_doc("render", str(spec), "-o", str(output))
         spec.write_text(json.dumps(self.spec()))
-        self.run_report("render", str(spec), "-o", str(output))
+        self.run_doc("render", str(spec), "-o", str(output))
         meta = workspace.read_meta(str(output))
         self.assertEqual(meta["created"], "2020-01-01")
         self.assertEqual(meta["updated"], workspace.today().isoformat())
 
     def test_user_theme_overrides_files_and_falls_back(self):
-        self.run_report("theme", "new", "mine")
+        self.run_doc("theme", "new", "mine")
         folder = self.dir / "config" / "bunko" / "themes" / "mine"
         self.assertNotIn("theme.json", os.listdir(folder))
         (folder / "style.css").write_text("body{color:red}")
@@ -572,21 +586,21 @@ class Rendering(Case):
         page = themes.Theme("mine", config.Settings()).render(self.spec())
         self.assertIn("body{color:red}", page)
         self.assertIn('<details class="provenance">', page)  # from the house theme
-        listed, _, _ = self.run_report("theme", "list")
+        listed, _, _ = self.run_doc("theme", "list")
         self.assertEqual(listed["themes"], ["brief", "house", "mine"])
-        _, _code, err = self.run_report("theme", "new", "mine", ok=False)
+        _, _code, err = self.run_doc("theme", "new", "mine", ok=False)
         self.assertIn("already exists", err)
 
 
 class Checks(Case):
     def new_report(self):
         self.init()
-        result, _, _ = self.run_report("new", "explainer", "Guide", "--workspace", "w")
-        return pathlib.Path(result["report"])
+        result, _, _ = self.run_doc("new", "explainer", "Guide", "--workspace", "w")
+        return pathlib.Path(result["document"])
 
     def test_a_new_report_is_clean(self):
         report = self.new_report()
-        result, _code, _ = self.run_report("check", str(report))
+        result, _code, _ = self.run_doc("check", str(report))
         self.assertEqual((result["errors"], result["warnings"]), (0, 0))
 
     def test_problems_are_found_and_contents_fixed(self):
@@ -603,7 +617,7 @@ class Checks(Case):
                 "<!-- bunko:provenance -->", extra + "<!-- bunko:provenance -->"
             )
         )
-        result, code, _ = self.run_report("check", str(report), ok=False)
+        result, code, _ = self.run_doc("check", str(report), ok=False)
         self.assertEqual(code, 1)
         messages = " | ".join(problem["message"] for problem in result["problems"])
         for expected in (
@@ -615,7 +629,7 @@ class Checks(Case):
         ):
             self.assertIn(expected, messages)
         self.assertNotIn("ok.png", messages)
-        fixed, code, _ = self.run_report("check", "--fix", str(report), ok=False)
+        fixed, code, _ = self.run_doc("check", "--fix", str(report), ok=False)
         self.assertTrue(fixed["contents_rebuilt"])
         self.assertNotIn("missing from the contents", json.dumps(fixed))
         self.assertIn('<span class="num">07</span>Extra &amp; more</a>', report.read_text())
@@ -629,21 +643,40 @@ class Checks(Case):
 
 
 class Skill(Case):
-    def test_install_for_each_agent(self):
-        with mock.patch.dict(
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.dict(
             os.environ,
             {"CLAUDE_CONFIG_DIR": str(self.dir / "claude"), "CODEX_HOME": str(self.dir / "codex")},
-        ):
-            first = skills.install()
-            again = skills.install()
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_install_for_each_agent(self):
+        first = skills.install()
+        again = skills.install()
         self.assertEqual([item["status"] for item in first], ["installed", "installed"])
         self.assertEqual([item["status"] for item in again], ["unchanged", "unchanged"])
-        claude = (self.dir / "claude" / "skills" / "report" / "SKILL.md").read_text()
-        codex = (self.dir / "codex" / "prompts" / "report.md").read_text()
-        self.assertTrue(claude.startswith("---\nname: report\ndescription: "))
+        claude = (self.dir / "claude" / "skills" / "bunko" / "SKILL.md").read_text()
+        codex = (self.dir / "codex" / "prompts" / "bunko.md").read_text()
+        self.assertTrue(claude.startswith("---\nname: bunko\ndescription: "))
         self.assertTrue(codex.startswith("---\ndescription: "))
-        self.assertNotIn("name: report", codex)
-        self.assertIn("bunko report new", codex)
+        self.assertNotIn("name: bunko", codex)
+        self.assertIn("bunko doc new", codex)
+
+    def test_install_retires_the_old_report_skill_but_not_someone_elses(self):
+        ours = self.dir / "claude" / "skills" / "report" / "SKILL.md"
+        ours.parent.mkdir(parents=True)
+        ours.write_text("---\nname: report\n---\nRun `bunko report new`.\n")
+        theirs = self.dir / "codex" / "prompts" / "report.md"
+        theirs.parent.mkdir(parents=True)
+        theirs.write_text("A different report prompt.\n")
+        done = skills.install()
+        self.assertIn(
+            {"agent": "claude", "skill": "report", "path": str(ours), "status": "removed"}, done
+        )
+        self.assertFalse(ours.parent.exists())
+        self.assertTrue(theirs.exists())
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """A report that uses every building block of the house theme, for browser tests and screenshots.
 
-python3 tests/report_showcase.py OUT.html [THEME]
+python3 tests/doc_showcase.py OUT.html [THEME]
 """
 
 import json
@@ -97,7 +97,7 @@ if __name__ == "__main__":
     (out.parent / "data" / "showcase").mkdir(parents=True, exist_ok=True)
     (out.parent / "data" / "showcase" / "gradient.png").write_bytes(png(320, 180))
     subprocess.run(
-        [sys.executable, "-m", "bunko", "report", "render", "-o", str(out), "--theme", theme],
+        [sys.executable, "-m", "bunko", "doc", "render", "-o", str(out), "--theme", theme],
         input=json.dumps(spec()),
         text=True,
         check=True,

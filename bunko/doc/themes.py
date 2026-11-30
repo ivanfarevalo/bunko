@@ -1,4 +1,4 @@
-"""Report themes, and rendering a page from a theme.
+"""Document themes, and rendering a page from a theme.
 
 A theme is a folder of plain files: template.html (the page), section.html,
 contents-item.html and provenance.html (snippets), style.css, and an optional
@@ -41,7 +41,7 @@ PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 def _built_in(name: str, filename: str) -> str | None:
     try:
-        data = pkgutil.get_data("bunko.report", f"themes/{name}/{filename}")
+        data = pkgutil.get_data("bunko.doc", f"themes/{name}/{filename}")
     except (OSError, KeyError):
         return None
     return data.decode("utf-8") if data is not None else None
@@ -172,7 +172,7 @@ class Theme:
 
 
 THEME_BLOCK = re.compile(r"<!-- bunko:theme -->.*?<!-- /bunko:theme -->", re.S)
-# Reports made before the theme block was marked: the script, an optional font link, and the stylesheet, in order.
+# Documents made before the theme block was marked: the script, an optional font link, and the stylesheet, in order.
 UNMARKED_BLOCK = re.compile(
     r"<script>\n.*?\n</script>\s*(?:<link[^>]*fonts\.googleapis[^>]*>\s*)?<style>\n.*?\n</style>",
     re.S,

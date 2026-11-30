@@ -1,8 +1,8 @@
-"""Report settings, in scopes: built-in defaults, the user's file, then a .bunko/report.json in any folder.
+"""Document settings, in scopes: built-in defaults, the user's file, then a .bunko/doc.json in any folder.
 
-Settings for a report come from every scope that covers its folder, outermost first, and the closest one wins:
+Settings for a document come from every scope that covers its folder, outermost first, and the closest one wins:
 a setting replaces the same setting from further out, whole. Kinds and layouts are settled by name, so adding one
-never hides the others, and null removes one. The user's file is ~/.config/bunko/report.json.
+never hides the others, and null removes one. The user's file is ~/.config/bunko/doc.json.
 """
 
 from __future__ import annotations
@@ -14,7 +14,8 @@ import os
 from ..storage import config_dir, write_private
 from . import defaults
 
-FILE = "report.json"
+FILE = "doc.json"
+OLD_FILE = "report.json"  # the name before 0.4.0; still read, and renamed on the next change
 PROJECT_DIR = ".bunko"
 
 DEFAULTS = {
@@ -35,8 +36,15 @@ class ConfigError(ValueError):
     """A setting that can't be used, with a message for the user."""
 
 
+def settings_file(folder: str) -> str:
+    """The settings file in a folder: doc.json, or the older report.json while it's the only one there."""
+    path = os.path.join(folder, FILE)
+    old = os.path.join(folder, OLD_FILE)
+    return old if not os.path.exists(path) and os.path.isfile(old) else path
+
+
 def user_path() -> str:
-    return os.path.join(config_dir(), FILE)
+    return settings_file(config_dir())
 
 
 def scope_dirs(start: str | None = None) -> list:
@@ -54,11 +62,11 @@ def scope_dirs(start: str | None = None) -> list:
 
 
 def scope_files(start: str | None = None) -> list:
-    """Every .bunko/report.json at or above `start`, outermost first."""
+    """Every .bunko/doc.json at or above `start`, outermost first."""
     return [
-        os.path.join(folder, FILE)
+        settings_file(folder)
         for folder in scope_dirs(start)
-        if os.path.isfile(os.path.join(folder, FILE))
+        if os.path.isfile(settings_file(folder))
     ]
 
 
@@ -95,11 +103,11 @@ def scope_file(scope: str | None, start: str | None = None) -> str:
     if scope == "project":
         nearest = scope_dirs(start)
         here = os.path.abspath(start or os.getcwd())
-        return os.path.join(nearest[-1], FILE) if nearest else os.path.join(here, PROJECT_DIR, FILE)
+        return settings_file(nearest[-1]) if nearest else os.path.join(here, PROJECT_DIR, FILE)
     folder = os.path.abspath(os.path.expanduser(scope))
     if not os.path.isdir(folder):
         raise ConfigError(f"No folder {folder} for --scope; use user, or an existing folder")
-    return os.path.join(folder, PROJECT_DIR, FILE)
+    return settings_file(os.path.join(folder, PROJECT_DIR))
 
 
 def scope_folder(scope: str | None) -> str | None:
@@ -160,7 +168,7 @@ def merge(base: dict, override: dict, sources: dict | None = None, source: str =
 
 
 class Settings:
-    """The settings in effect for reports in a folder (by default the working one), and where each came from."""
+    """The settings in effect for documents in a folder (by default the working one), and where each came from."""
 
     def __init__(self, start: str | None = None):
         self.user_file = user_path()
@@ -209,7 +217,7 @@ class Settings:
         if os.path.isabs(root):
             return os.path.normpath(root)
         source = self.sources.get("root", "")
-        if source.endswith(os.path.join(PROJECT_DIR, FILE)):
+        if os.path.basename(os.path.dirname(source)) == PROJECT_DIR:
             base = os.path.dirname(os.path.dirname(source))
         else:
             base = os.path.expanduser("~")
@@ -219,7 +227,7 @@ class Settings:
         kind = self.data["kinds"].get(name)
         if kind is None:
             known = ", ".join(sorted(self.data["kinds"]))
-            raise ConfigError(f"No report kind named {name!r}. Known kinds: {known}")
+            raise ConfigError(f"No document kind named {name!r}. Known kinds: {known}")
         return kind
 
     def layout(self, name: str | None = None) -> dict:
@@ -231,7 +239,7 @@ class Settings:
         return layout
 
     def guidelines(self, kind: str) -> list:
-        """Everything the agent should follow for a report: general, layout, then kind."""
+        """Everything the agent should follow for a document: general, layout, then kind."""
         parts = [
             self.data.get("guidelines"),
             self.layout().get("guidelines"),
@@ -240,11 +248,11 @@ class Settings:
         return [part for part in parts if part]
 
     def folder_for(self, key: str) -> str:
-        """A layout's folder for builders ("builders") or report files ("data"), inside a workspace."""
+        """A layout's folder for builders ("builders") or document files ("data"), inside a workspace."""
         return self.layout().get(key, key if key == "data" else "build")
 
     def place(self, kind: str) -> str:
-        """The folder, inside a workspace, where reports of this kind go."""
+        """The folder, inside a workspace, where documents of this kind go."""
         explicit = self.kind(kind).get("place")
         if explicit is not None:
             return explicit
@@ -257,5 +265,8 @@ def update(change, scope: str | None = None) -> str:
     path = scope_file(scope)
     data = read(path)
     change(data)
-    write(path, data, private=path == user_path())
-    return path
+    target = os.path.join(os.path.dirname(path), FILE)  # an older report.json moves to doc.json
+    write(target, data, private=os.path.dirname(target) == config_dir())
+    if target != path:
+        os.remove(path)
+    return target

@@ -1,4 +1,4 @@
-"""Workspaces and the reports in them: where a report goes, and what's already there."""
+"""Workspaces and the documents in them: where a document goes, and what's already there."""
 
 from __future__ import annotations
 
@@ -92,26 +92,26 @@ def create(settings: Settings, path: str) -> list:
     return made
 
 
-def report_path(settings: Settings, workspace: str, kind: str, title: str) -> str:
+def document_path(settings: Settings, workspace: str, kind: str, title: str) -> str:
     pattern = settings.kind(kind).get("file", "{slug}.html")
     name = pattern.format(slug=slugify(title), date=today().strftime("%Y%m%d"), kind=kind)
     return os.path.join(workspace, settings.place(kind), name)
 
 
-def stem(report: str) -> str:
-    return os.path.splitext(os.path.basename(report))[0]
+def stem(document: str) -> str:
+    return os.path.splitext(os.path.basename(document))[0]
 
 
-def builder_path(settings: Settings, workspace: str, report: str) -> str:
-    """The layout's builders folder, one script per report, named after it."""
+def builder_path(settings: Settings, workspace: str, document: str) -> str:
+    """The layout's builders folder, one script per document, named after it."""
     return os.path.join(
-        workspace, settings.folder_for("builders"), stem(report).replace("-", "_") + ".py"
+        workspace, settings.folder_for("builders"), stem(document).replace("-", "_") + ".py"
     )
 
 
-def data_path(settings: Settings, workspace: str, report: str) -> str:
-    """The folder for one report's images, video, and other files."""
-    return os.path.join(workspace, settings.folder_for("data"), stem(report))
+def data_path(settings: Settings, workspace: str, document: str) -> str:
+    """The folder for one document's images, video, and other files."""
+    return os.path.join(workspace, settings.folder_for("data"), stem(document))
 
 
 def git_commit(folder: str) -> str | None:
@@ -145,7 +145,7 @@ def link(path: str) -> str | None:
 def new(
     settings: Settings, kind: str, title: str, workspace: str | None = None, cwd: str | None = None
 ) -> dict:
-    """Find or create the workspace and the report file. Never overwrites a report."""
+    """Find or create the workspace and the document file. Never overwrites a document."""
     path, exists = resolve(settings, workspace, cwd)
     if path is None:
         raise ConfigError(
@@ -154,29 +154,29 @@ def new(
     settings = Settings(path)  # the scopes that cover the workspace
     definition = settings.kind(kind)
     created = [] if exists else create(settings, path)
-    report = report_path(settings, path, kind, title)
+    document = document_path(settings, path, kind, title)
     result = {
         "workspace": path,
         "workspace_created": not exists,
         "files_created": created,
         "layout": settings.data["layout"],
-        "report": report,
-        "existed": os.path.exists(report),
+        "document": document,
+        "existed": os.path.exists(document),
         "kind": kind,
         "audience": definition.get("audience", ""),
         "guidelines": settings.guidelines(kind),
         "theme": definition.get("theme") or settings.data["theme"],
-        "data": data_path(settings, path, report),
-        "builder": builder_path(settings, path, report) if definition.get("builder") else None,
+        "data": data_path(settings, path, document),
+        "builder": builder_path(settings, path, document) if definition.get("builder") else None,
     }
     if not result["existed"]:
-        os.makedirs(os.path.dirname(report), exist_ok=True)
+        os.makedirs(os.path.dirname(document), exist_ok=True)
         spec = scaffold(settings, kind, title, path, result["builder"])
-        with open(report, "w", encoding="utf-8") as out:
+        with open(document, "w", encoding="utf-8") as out:
             out.write(Theme(result["theme"], settings).render(spec))
         if result["builder"] and not os.path.exists(result["builder"]):
-            write_builder(result["builder"], report, spec, path)
-    result["link"] = link(report)
+            write_builder(result["builder"], document, spec, path)
+    result["link"] = link(document)
     return result
 
 
@@ -218,7 +218,7 @@ def provenance(workspace: str, builder: str | None, created: str) -> dict:
 
 
 BUILDER = '''#!/usr/bin/env python3
-"""Build {report_name} from this workspace's data. Rerun it whenever the data changes."""
+"""Build {document_name} from this workspace's data. Rerun it whenever the data changes."""
 
 import json
 import os
@@ -227,7 +227,7 @@ import subprocess
 
 HERE = pathlib.Path(os.path.abspath(__file__)).parent  # not resolved: keep the path it was run by, symlinks and all
 WORKSPACE = pathlib.Path(os.path.normpath(HERE / {to_workspace}))
-REPORT = WORKSPACE / {report}
+DOCUMENT = WORKSPACE / {document}
 
 
 def sections():
@@ -243,13 +243,13 @@ spec = {{
     "meta": {{"kind": {kind}, "workspace": WORKSPACE.name, "status": "draft"}},
     "provenance": {{"Rebuild with": "python3 " + os.path.relpath(os.path.abspath(__file__), WORKSPACE)}},
 }}
-subprocess.run(["bunko", "report", "render", "-o", str(REPORT)], input=json.dumps(spec), text=True, check=True)
-print(REPORT)
+subprocess.run(["bunko", "doc", "render", "-o", str(DOCUMENT)], input=json.dumps(spec), text=True, check=True)
+print(DOCUMENT)
 '''
 
 
-def write_builder(path: str, report: str, spec: dict, workspace: str) -> None:
-    """A starter script that renders the report from data, with paths relative to itself."""
+def write_builder(path: str, document: str, spec: dict, workspace: str) -> None:
+    """A starter script that renders the document from data, with paths relative to itself."""
     quote = json.dumps  # double-quoted string literals, valid in Python for these values
     rows = "".join(
         f'        {{"title": {quote(section["title"])}, "body": "<p>To write.</p>"}},\n'
@@ -259,11 +259,11 @@ def write_builder(path: str, report: str, spec: dict, workspace: str) -> None:
     with open(path, "w", encoding="utf-8") as out:
         out.write(
             BUILDER.format(
-                report_name=os.path.basename(report),
+                document_name=os.path.basename(document),
                 to_workspace=quote(
                     os.path.relpath(workspace, os.path.dirname(path)).replace(os.sep, "/")
                 ),
-                report=quote(os.path.relpath(report, workspace).replace(os.sep, "/")),
+                document=quote(os.path.relpath(document, workspace).replace(os.sep, "/")),
                 sections="[\n" + rows + "    ]",
                 title=quote(spec["title"]),
                 kicker=quote(spec["kicker"]),
@@ -273,8 +273,8 @@ def write_builder(path: str, report: str, spec: dict, workspace: str) -> None:
     os.chmod(path, 0o755)
 
 
-def reports(settings: Settings, workspace: str) -> list:
-    """The Bunko reports in a workspace (pages carrying bunko: meta tags), newest first."""
+def documents(settings: Settings, workspace: str) -> list:
+    """The Bunko documents in a workspace (pages carrying bunko: meta tags), newest first."""
     found = []
     for folder, dirs, files in os.walk(workspace):
         dirs[:] = [name for name in dirs if name not in SKIP_DIRS and not name.startswith(".")]
@@ -303,10 +303,10 @@ def read_meta(path: str) -> dict | None:
 
 
 def restyle(settings: Settings, path: str, write: bool = True) -> dict:
-    """Replace a report's inlined script and stylesheet with the current version of its theme.
+    """Replace a document's inlined script and stylesheet with the current version of its theme.
 
-    The theme is the one the report records, else its kind's, else the configured one. Only the theme's block of the
-    page changes; the content, and any <style> of the report's own, stay as they are.
+    The theme is the one the document records, else its kind's, else the configured one. Only the theme's block of the
+    page changes; the content, and any <style> of the document's own, stay as they are.
     """
     with open(path, encoding="utf-8") as handle:
         page = handle.read()

@@ -48,11 +48,11 @@ screenshots, are in [docs/features.md](../docs/features.md).
 
 - **`bunko link PATH`** prints the URL that opens a file in the running
   server that serves it; `bunko servers` lists them. *0.4*
-- **`bunko report`** makes HTML reports in a consistent theme and folder
+- **`bunko doc`** makes HTML documents in a consistent theme and folder
   layout: kinds with audiences and guidelines, workspace layouts, the house
   and brief themes, `check --fix`, `restyle`, and settings in folder scopes.
   *0.4*
-- **The `/report` skill** for Claude Code and Codex (`bunko skill install`):
+- **The `/bunko` skill** for Claude Code and Codex (`bunko skill install`):
   the agent writes the report your way, asks where setting changes apply, and
   hands you the link. *0.4*
 

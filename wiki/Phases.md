@@ -122,7 +122,11 @@ should hand out links to them, and help agents write reports worth reading.
 - `bunko link PATH` and `bunko servers`: each running server records its
   folder and URL, so a link to any file can be printed. Files reached through
   a symlinked folder in a served root get links too.
-- `bunko report` and the `/report` skill (design: [Report design](Report-Design.md)).
+- `bunko doc` and the `/bunko` skill (design: [Report design](Report-Design.md)).
+  Built as `bunko report` and `/report`, and renamed before release because
+  most of what it makes isn't a report: status updates, explainers,
+  proposals, lessons. `/bunko` can't collide with another tool's "docs"
+  skill; old names and `report.json` settings still work.
   - Settings changed by command or conversation, in **scopes**: the user's
     file and a `.bunko/` in any folder, the closest winning. Found from where
     the report goes, including by its real path behind a symlinked root.

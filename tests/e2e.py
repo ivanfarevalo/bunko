@@ -1147,10 +1147,10 @@ with sync_playwright() as p:
         )
         return json.loads(done.stdout)
 
-    bunko("report", "init", "--root", str(demo / "reports"))
-    made = bunko("report", "new", "explainer", "How the demo works", "--workspace", "demo notes")
+    bunko("doc", "init", "--root", str(demo / "reports"))
+    made = bunko("doc", "new", "explainer", "How the demo works", "--workspace", "demo notes")
     check(
-        "report new links to the running server",
+        "doc new links to the running server",
         made["link"] and made["link"].endswith("how-the-demo-works.html"),
         made,
     )
@@ -1176,7 +1176,7 @@ with sync_playwright() as p:
     disk = context.new_page()
     disk_errors = []
     disk.on("pageerror", lambda error: disk_errors.append(str(error)))
-    disk.goto(pathlib.Path(made["report"]).as_uri())
+    disk.goto(pathlib.Path(made["document"]).as_uri())
     check(
         "the report opens straight from disk",
         disk.locator("h1").inner_text() == "How the demo works",
@@ -1186,7 +1186,7 @@ with sync_playwright() as p:
 
     showcase = demo / "reports" / "showcase" / "showcase.html"
     subprocess.run(
-        [sys.executable, "tests/report_showcase.py", str(showcase)],
+        [sys.executable, "tests/doc_showcase.py", str(showcase)],
         cwd=repo,
         env=ENV,
         check=True,

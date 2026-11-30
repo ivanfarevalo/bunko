@@ -28,8 +28,8 @@ EPILOG = """examples:
 subcommands:
   bunko link PATH [--line N]                                 print the URL that opens PATH in a running bunko
   bunko servers                                              list the running servers
-  bunko report new|list|check|init|config|kind|layout|theme  make and check reports (see docs/reports.md)
-  bunko skill install                                        install /report for Claude Code and Codex
+  bunko doc new|list|check|init|config|kind|layout|theme     make and check documents (see docs/documents.md)
+  bunko skill install                                        install /bunko for Claude Code and Codex
   bunko service install|uninstall|status|logs|restart|list   run as a systemd user service
   bunko token [--new] [--port N]                             show or replace the access token
 
@@ -156,10 +156,10 @@ def main(argv=None) -> None:
         from .skills import main as skill_main
 
         return skill_main(argv[1:])
-    if argv[:1] == ["report"]:
-        from .report.cli import main as report_main
+    if argv[:1] in (["doc"], ["report"]):  # "report": the name before 0.4.0
+        from .doc.cli import main as doc_main
 
-        return report_main(argv[1:])
+        return doc_main(argv[1:])
 
     args = parse_args(argv)
     server = build_server(args)

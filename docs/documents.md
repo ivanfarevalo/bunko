@@ -1,19 +1,19 @@
-# Reports
+# Documents
 
-Bunko can make HTML reports as well as show them: pages in a consistent theme,
+Bunko can make HTML documents as well as show them: pages in a consistent theme,
 saved in a predictable place, that open straight from disk and travel as one
-file. AI agents use this through the `/report` skill. Everything also works by
-hand with `bunko report`.
+file. AI agents use this through the `/bunko` skill. Everything also works by
+hand with `bunko doc`.
 
-- [With an agent: /report](#with-an-agent-report)
+- [With an agent: /bunko](#with-an-agent-bunko)
 - [Settings](#settings)
 - [Kinds](#kinds)
 - [Workspaces and layouts](#workspaces-and-layouts)
 - [Themes](#themes)
 - [Commands](#commands)
-- [Reports built from data](#reports-built-from-data)
+- [Documents built from data](#documents-built-from-data)
 
-## With an agent: /report
+## With an agent: /bunko
 
 Install the skill once:
 
@@ -21,21 +21,21 @@ Install the skill once:
 bunko skill install          # Claude Code (~/.claude/skills) and Codex (~/.codex/prompts)
 ```
 
-Then, in an agent session, type `/report`, or ask for a write-up, status
+Then, in an agent session, type `/bunko`, or ask for a write-up, status
 update, proposal, or review. The agent does the following:
 
-1. **Checks your settings.** The first time, it proposes where reports go,
+1. **Checks your settings.** The first time, it proposes where documents go,
    which layout, and which theme, and saves your answers. It also looks for
-   report instructions in your `CLAUDE.md` or `AGENTS.md` that would compete
+   document instructions in your `CLAUDE.md` or `AGENTS.md` that would compete
    with the skill, and offers a replacement. It changes nothing without your
    yes.
-2. **Picks a kind of report,** or asks you, and can add a new kind.
-3. **Finds or creates the workspace and the file.** If a report with that
+2. **Picks a kind of document,** or asks you, and can add a new kind.
+3. **Finds or creates the workspace and the file.** If a document with that
    title exists, it updates that one rather than making a second.
-4. **Gives you the Bunko link right away,** so you can watch the report fill
+4. **Gives you the Bunko link right away,** so you can watch the document fill
    in.
 5. **Writes it, following your guidelines.** Then it checks it with
-   `bunko report check` and fixes what the check finds.
+   `bunko doc check` and fixes what the check finds.
 
 You can change any setting by asking: "put write-ups in notes/", "add a kind
 for weekly updates", "use system fonts". The agent saves the change with the
@@ -47,32 +47,32 @@ Settings live in scopes:
 
 | File | Applies to |
 |---|---|
-| `~/.config/bunko/report.json` | You, everywhere |
-| `.bunko/report.json` in any folder | Every report under that folder, for everyone who has it |
+| `~/.config/bunko/doc.json` | You, everywhere |
+| `.bunko/doc.json` in any folder | Every document under that folder, for everyone who has it |
 
-A report gets its settings from every scope that covers its folder, and **the
+A document gets its settings from every scope that covers its folder, and **the
 closest one wins**: a setting in `~/work/client/.bunko/` replaces the same
 setting from your own file, and one in an experiment's folder replaces both.
 Nothing adds up across scopes, so there's always one answer to "which
 guidelines apply here?". Kinds and layouts are settled by name, so a folder
-can add a kind without hiding the others. `bunko report config show --at
+can add a kind without hiding the others. `bunko doc config show --at
 FOLDER` lists the scopes in effect there, and `from` says where each setting
-comes from. A folder's `.bunko/themes/` holds themes for the reports under it.
+comes from. A folder's `.bunko/themes/` holds themes for the documents under it.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `root` | `~/reports` | Where new workspaces are created. In a project file, a relative path is relative to the project. |
 | `layout` | `simple` | How new workspaces are laid out |
-| `theme` | `house` | How reports look |
+| `theme` | `house` | How documents look |
 | `fonts` | `web` | `web` loads the theme's fonts from Google Fonts; `system` uses only fonts already on the reader's computer |
-| `guidelines` | well organized, visual, interactive where it helps | Guidelines for every report, ahead of the layout's and the kind's |
-| `kinds` | six, see below | Types of report, merged by name across the levels |
+| `guidelines` | well organized, visual, interactive where it helps | Guidelines for every document, ahead of the layout's and the kind's |
+| `kinds` | six, see below | Types of document, merged by name across the levels |
 | `layouts` | simple, project, experiment | Workspace layouts, merged by name |
 
 Change them with the commands, which save to your own file unless you pass
 `--scope FOLDER` (or `--project`, the nearest scope at or above the working
 folder). Or edit the JSON. A scope can remove a kind or layout by setting it to
-`null`. With `/report`, the agent asks where a change should apply.
+`null`. With `/bunko`, the agent asks where a change should apply.
 
 ## Kinds
 
@@ -89,7 +89,7 @@ folder). Or edit the JSON. A scope can remove a kind or layout by setting it to
 `comparison` (options scored against criteria), `postmortem` (what went
 wrong, why, and what will prevent it, without blame), and `runbook` (step-by-step
 instructions for a task or a known problem). See them with
-`bunko report kind presets`.
+`bunko doc kind presets`.
 
 A kind is defined by:
 
@@ -98,15 +98,15 @@ A kind is defined by:
 | `description` | One line. The agent picks kinds by it. |
 | `audience` | Who reads it, which sets the tone and depth |
 | `guidelines` | Free text for the agent: what to lead with, length, visuals, interactivity |
-| `sections` | The outline a new report starts with |
+| `sections` | The outline a new document starts with |
 | `file` | File name pattern, with `{slug}`, `{date}`, and `{kind}`. Default `{slug}.html`, from the title. |
 | `place` | The folder inside the workspace. Default: the layout decides. |
-| `builder` | Whether a script builds the report from data. See [below](#reports-built-from-data). |
+| `builder` | Whether a script builds the document from data. See [below](#documents-built-from-data). |
 | `theme` | A theme for this kind only. Status uses `brief`. |
 
 ```bash
-bunko report kind add oncall --preset runbook --audience "whoever is on call"
-bunko report kind add weekly --description "Weekly status for my manager" \
+bunko doc kind add oncall --preset runbook --audience "whoever is on call"
+bunko doc kind add weekly --description "Weekly status for my manager" \
   --guidelines "One page, plain language" --sections "Done,Next,Risks" --theme brief
 ```
 
@@ -114,24 +114,24 @@ bunko report kind add weekly --description "Weekly status for my manager" \
 
 A workspace is the folder for one piece of work. A layout is its starting
 point: how it's named, the folders and files it begins with, and where each
-kind of report goes. Agents add files and folders as the work needs them, and
+kind of document goes. Agents add files and folders as the work needs them, and
 you can rearrange freely. How the work itself is done (running code,
 recording runs) belongs in your agent's instructions, such as a `CLAUDE.md`
 in the workspace, not in the layout.
 
-| Layout | Folder | Starts with | Reports | Builders | Report files |
+| Layout | Folder | Starts with | Documents | Builders | Document files |
 |---|---|---|---|---|---|
-| **simple** | `{slug}` | `README.md`, `data/` | top level | `build/` | `data/<report>/` |
-| **project** | `{slug}` | `README.md`, `reports/`, `notes/`, `data/` | `reports/`; write-ups in `notes/` | `reports/build/` | `reports/data/<report>/` |
-| **experiment** | `{date}_{slug}` | `README.md`, `src/`, `configs/`, `data/`, `runs/`, `results/`, `report/`, `notes/` | `report/`; write-ups in `notes/` | `report/build/` | `report/data/<report>/` |
+| **simple** | `{slug}` | `README.md`, `data/` | top level | `build/` | `data/<document>/` |
+| **project** | `{slug}` | `README.md`, `reports/`, `notes/`, `data/` | `reports/`; write-ups in `notes/` | `reports/build/` | `reports/data/<document>/` |
+| **experiment** | `{date}_{slug}` | `README.md`, `src/`, `configs/`, `data/`, `runs/`, `results/`, `report/`, `notes/` | `report/`; write-ups in `notes/` | `report/build/` | `report/data/<document>/` |
 
 Each layout also has guidelines for the agent. For example, the experiment
 layout asks it to:
 - keep the README's status and headline result current;
 - save plans as `PLAN.md` and notes in `notes/`;
-- build reports from `results/` and `runs/`, and say which runs they used.
+- build documents from `results/` and `runs/`, and say which runs they used.
 
-`bunko report new` uses the workspace you're in when the working folder is
+`bunko doc new` uses the workspace you're in when the working folder is
 inside the root. Otherwise you name one with `--workspace`. An existing folder
 whose name ends with the name's slug is reused, so `gate tuning` finds
 `20261128_gate-tuning`. A path works too.
@@ -139,8 +139,8 @@ whose name ends with the name's slug is reused, so `gate tuning` finds
 Save a variation as your own layout, leaving the original untouched:
 
 ```bash
-bunko report layout add mine --from experiment --data report/assets --guidelines "…"
-bunko report layout use mine
+bunko doc layout add mine --from experiment --data report/assets --guidelines "…"
+bunko doc layout use mine
 ```
 
 ## Themes
@@ -151,8 +151,8 @@ bunko report layout use mine
 | **brief** | One column, no side contents, a compact header. One printed page for short reports. |
 
 Both have light and dark modes, with a switch on the page that stays in step
-with Bunko's own switch when the report is open in Bunko, and print cleanly
-with Print → Save as PDF. Under the title, a byline shows the report's status
+with Bunko's own switch when the document is open in Bunko, and print cleanly
+with Print → Save as PDF. Under the title, a byline shows the document's status
 (**Draft** or **Final**, from `<meta name="bunko:status">`) and when it was
 last updated. The house building blocks:
 
@@ -172,26 +172,26 @@ A theme is a folder of plain files:
 |---|---|
 | `template.html` | The page, with `{{title}}`, `{{kicker}}`, `{{summary}}`, `{{contents}}`, `{{sections}}`, `{{provenance}}`, `{{meta}}`, `{{style}}`, `{{script}}`, and `{{fonts}}` |
 | `section.html`, `contents-item.html`, `provenance.html` | The repeated pieces |
-| `style.css`, `script.js` | Inlined into each report |
+| `style.css`, `script.js` | Inlined into each document |
 | `fonts.html` | The web-font link, left out when `fonts` is `system` |
 | `theme.json` | Optional. `{"extends": "house"}` adds this theme's `style.css` and `script.js` to house's, instead of replacing them. That's how brief works. |
 
 A theme can leave out any file and use house's instead.
 
 ```bash
-bunko report theme new mine --from house    # copy into ~/.config/bunko/themes/mine
-bunko report theme use mine
-bunko report theme new client --from house --scope ~/work/client   # a theme for one folder's reports
+bunko doc theme new mine --from house    # copy into ~/.config/bunko/themes/mine
+bunko doc theme use mine
+bunko doc theme new client --from house --scope ~/work/client   # a theme for one folder's documents
 ```
 
 Themes are found in the closest scope's `.bunko/themes/` first, then further
 out, then `~/.config/bunko/themes/`, then the built-in ones.
 
-Each report carries its own copy of its theme, between
+Each document carries its own copy of its theme, between
 `<!-- bunko:theme -->` markers, so it opens anywhere. When a theme improves,
-`bunko report restyle FILE…` replaces that copy with the current one and
-leaves the content alone. Put any styles a single report needs in a `<style>`
-of its own, outside the markers. To switch a report to a different theme,
+`bunko doc restyle FILE…` replaces that copy with the current one and
+leaves the content alone. Put any styles a single document needs in a `<style>`
+of its own, outside the markers. To switch a document to a different theme,
 render it again.
 
 ## Commands
@@ -200,32 +200,32 @@ Every command prints JSON.
 
 | Command | Does |
 |---|---|
-| `bunko report init [--root R] [--layout L] [--theme T] [--fonts F]` | First-time setup |
-| `bunko report config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
-| `bunko report kind list\|presets\|add\|edit\|remove` | Manage kinds |
-| `bunko report layout list\|add\|edit\|remove\|use` | Manage layouts |
-| `bunko report theme list\|new\|use` | Manage themes |
-| `bunko report new KIND "Title" [--workspace W]` | Find or create the workspace and report, never overwriting one. Prints the paths, the guidelines and audience, the report's data folder, and the Bunko link. |
-| `bunko report list [WORKSPACE]` | The reports in a workspace, newest first |
-| `bunko report check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
-| `bunko report render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
-| `bunko report restyle [--dry-run] FILE…` | Update reports to the current version of their theme, keeping their content |
+| `bunko doc init [--root R] [--layout L] [--theme T] [--fonts F]` | First-time setup |
+| `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
+| `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |
+| `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts |
+| `bunko doc theme list\|new\|use` | Manage themes |
+| `bunko doc new KIND "Title" [--workspace W]` | Find or create the workspace and document, never overwriting one. Prints the paths, the guidelines and audience, the document's data folder, and the Bunko link. |
+| `bunko doc list [WORKSPACE]` | The documents in a workspace, newest first |
+| `bunko doc check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
+| `bunko doc render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
+| `bunko doc restyle [--dry-run] FILE…` | Update documents to the current version of their theme, keeping their content |
 
-Every report carries `<meta name="bunko:…">` tags (kind, theme, workspace,
+Every document carries `<meta name="bunko:…">` tags (kind, theme, workspace,
 status, created, updated), which `list` and the byline read. It also has a collapsed
 "How this was made" panel at the end.
 
-## Reports built from data
+## Documents built from data
 
 Kinds with `builder` set, such as results and review, get a script in the
 layout's builders folder (`report/build/<name>.py` in the experiment layout).
 The script reads your data, makes the tables and figures, and renders the page
-through `bunko report render`. Its paths are relative to itself, so the
+through `bunko doc render`. Its paths are relative to itself, so the
 workspace can move. Rerun it whenever the data changes:
 
 ```bash
 python3 report/build/speed_vs_accuracy.py
 ```
 
-For these reports, edit the script, not the HTML. The next build replaces the
+For these documents, edit the script, not the HTML. The next build replaces the
 page.

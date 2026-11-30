@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-A companion for AI agents: links to any file, and HTML reports written your
+A companion for AI agents: links to any file, and HTML documents written your
 way.
 
 - **`bunko link PATH`** prints the URL that opens a file or folder in the
@@ -11,13 +11,14 @@ way.
   servers. Scripts and AI agents can now end with a link. `--public-url` sets
   the address it uses for servers behind a proxy; under `--allow-user`, Bunko
   uses your Tailscale HTTPS name.
-- **`bunko report`** makes HTML reports in a consistent theme and folder
-  layout, and checks them. See docs/reports.md.
+- **`bunko doc`** makes HTML documents (results reports, status updates,
+  explainers, proposals, and more) in a consistent theme and folder layout,
+  and checks them. See docs/documents.md.
   - **Kinds:** results, write-up, explainer, status, proposal, and review,
     each with an audience and guidelines; presets add comparison,
     postmortem, and runbook.
   - **Layouts:** simple, project, and experiment. Each starts a workspace
-    with a README, and keeps builders and each report's files in their own
+    with a README, and keeps builders and each document's files in their own
     folders.
   - **Themes:** house (side contents) and brief (one column). Both have a
     Draft/Final byline, a light/dark switch that follows Bunko's, print
@@ -25,16 +26,17 @@ way.
     figure with media expands into a resizable overlay or opens in a tab.
     `fonts: system` avoids web fonts.
   - **Settings in scopes:** your own file, and a `.bunko/` in any folder for
-    the reports under it; the closest scope wins. Every change takes
+    the documents under it; the closest scope wins. Settings are in
+    `doc.json`. Every change takes
     `--scope user|FOLDER`, and `config show --at FOLDER` says where each
     setting comes from.
-  - `check --fix` rebuilds the contents; `restyle` moves reports onto the
+  - `check --fix` rebuilds the contents; `restyle` moves documents onto the
     current version of their theme without touching their content; `render`
     builds a page from a JSON spec, for builder scripts.
-- **`/report`** for Claude Code and Codex, installed with `bunko skill
-  install`. The agent picks or asks for the kind of report, finds or creates
-  the workspace, hands you the link at once, writes the report following your
-  guidelines, and checks it. It asks where a settings change should apply,
+- **`/bunko`** for Claude Code and Codex, installed with `bunko skill
+  install`. The agent picks or asks for the kind of document, finds or creates
+  the workspace, hands you the link at once, writes the document following
+  your guidelines, and checks it. It asks where a settings change should apply,
   offers on its first run to replace competing report rules in `CLAUDE.md` or
   `AGENTS.md` (with your approval), and keeps the code behind any number it
   computes in the workspace.
