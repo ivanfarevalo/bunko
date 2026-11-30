@@ -1,59 +1,48 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- **Reports.** `bunko report` makes HTML reports in a consistent theme and
-  folder layout, and checks them. `/report`, installed with `bunko skill
-  install`, lets Claude Code and Codex write up your work that way and hand
-  you the link. Kinds of report, workspace layouts, and themes are settings
-  you change with commands, or by asking your agent, per user or per project.
-  The built-in house theme has a side table of contents, light and dark modes,
-  an expandable embedded-player frame, and a collapsed "How this was made"
-  panel. See docs/reports.md.
-- On its first run, `/report` offers to replace report instructions in
-  `CLAUDE.md` or `AGENTS.md` that would compete with it, with your approval.
-- **Report settings in folder scopes.** A `.bunko/report.json` (and
-  `.bunko/themes/`) in any folder applies to every report under it, and the
-  closest scope wins. Settings are found from where the report goes, not where
-  the command runs. Every change takes `--scope user|FOLDER`; `config show
-  --at FOLDER` says where each setting comes from; `/report` asks where a
-  change should apply.
-  A folder reached by its real path behind a symlinked root gets the same
-  settings as through the root, and builder scripts keep the path they were
-  run by.
-- `bunko report restyle FILE…` updates reports to the current version of
-  their theme without touching their content. Reports now mark their theme
-  block and record their theme.
-- `bunko link` finds files reached through a symlinked folder near the top of
-  a served folder, such as `~/work/experiments` linking to a data drive.
-- A report's light/dark switch and Bunko's stay in step.
-- `/report` saves the code behind any number it computes in the workspace, and
-  its first-run setup checks that the proposed root gets links.
-- `bunko report init` no longer copies the default guidelines into your
-  settings, so improvements to them reach you.
-- Fix: house-theme charts centred SVG text even when a surrounding group set
-  its own alignment.
-- **Report defaults, polished.**
-  - **Kinds:** six (results, write-up, explainer, status, proposal, review),
-    each with an audience. Presets add comparison, postmortem, and runbook.
-  - **Layouts:** simple, project, and experiment. Each starts a workspace with
-    a README, puts builders in `build/` and each report's files in its own
-    data folder, and carries guidelines for the agent.
-  - **Themes:** house gains a byline with Draft/Final status, a light/dark
-    switch, print styles, code blocks with copy, more callouts, and sortable
-    tables. Any figure with media expands into a resizable overlay. Sections
-    number from 01. Brief is a one-column theme for short reports, and
-    `fonts: system` avoids loading web fonts.
-- Fix: a favorite or tag added right after the page opened could vanish from
-  the sidebar, when the page's slower first load of places arrived after it.
+A companion for AI agents: links to any file, and HTML reports written your
+way.
+
+- **`bunko link PATH`** prints the URL that opens a file or folder in the
+  running Bunko that serves it, with `--line N` for text files, including
+  files reached through a symlinked folder. `bunko servers` lists the running
+  servers. Scripts and AI agents can now end with a link. `--public-url` sets
+  the address it uses for servers behind a proxy; under `--allow-user`, Bunko
+  uses your Tailscale HTTPS name.
+- **`bunko report`** makes HTML reports in a consistent theme and folder
+  layout, and checks them. See docs/reports.md.
+  - **Kinds:** results, write-up, explainer, status, proposal, and review,
+    each with an audience and guidelines; presets add comparison,
+    postmortem, and runbook.
+  - **Layouts:** simple, project, and experiment. Each starts a workspace
+    with a README, and keeps builders and each report's files in their own
+    folders.
+  - **Themes:** house (side contents) and brief (one column). Both have a
+    Draft/Final byline, a light/dark switch that follows Bunko's, print
+    styles, code blocks with copy, callouts, and sortable tables, and any
+    figure with media expands into a resizable overlay or opens in a tab.
+    `fonts: system` avoids web fonts.
+  - **Settings in scopes:** your own file, and a `.bunko/` in any folder for
+    the reports under it; the closest scope wins. Every change takes
+    `--scope user|FOLDER`, and `config show --at FOLDER` says where each
+    setting comes from.
+  - `check --fix` rebuilds the contents; `restyle` moves reports onto the
+    current version of their theme without touching their content; `render`
+    builds a page from a JSON spec, for builder scripts.
+- **`/report`** for Claude Code and Codex, installed with `bunko skill
+  install`. The agent picks or asks for the kind of report, finds or creates
+  the workspace, hands you the link at once, writes the report following your
+  guidelines, and checks it. It asks where a settings change should apply,
+  offers on its first run to replace competing report rules in `CLAUDE.md` or
+  `AGENTS.md` (with your approval), and keeps the code behind any number it
+  computes in the workspace.
 - Fix: a symlinked file is served with the type its own name implies, not its
   target's. Content-addressed caches such as DVC's link `clip.mp4` to an entry
   with no extension, which came back as `application/octet-stream`.
-- **`bunko link PATH`** prints the URL that opens a file or folder in the
-  running Bunko that serves it, with `--line N` for text files. `bunko servers`
-  lists the running servers. Scripts and AI agents can now end with a link.
-- **`--public-url`** sets the address `bunko link` uses, for servers behind a
-  proxy. Under `--allow-user`, Bunko uses your Tailscale HTTPS name.
+- Fix: a favorite or tag added right after the page opened could vanish from
+  the sidebar, when the page's slower first load of places arrived after it.
 
 ## 0.3.0
 

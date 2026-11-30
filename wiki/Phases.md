@@ -112,21 +112,33 @@ easy to read and change.
 - **Released 0.3.0** on 2026-11-26: on PyPI (`uvx bunko`), and as a GitHub
   release with `bunko.pyz` and the `install.sh` one-liner.
 
-## Phase 5: A companion for AI agents (in progress, from 2026-11-26)
+## Phase 5: A companion for AI agents (0.4.0, 2026-11-26 to 2026-11-29)
 
 **Why.** Agents write plans and reports into the folders Bunko serves. Bunko
 should hand out links to them, and help agents write reports worth reading.
 
-**Delivered so far (unreleased):**
+**Delivered:**
 
 - `bunko link PATH` and `bunko servers`: each running server records its
-  folder and URL, so a link to any file can be printed.
+  folder and URL, so a link to any file can be printed. Files reached through
+  a symlinked folder in a served root get links too.
 - `bunko report` and the `/report` skill (design: [Report design](Report-Design.md)).
-  - Settings at user and project level, changed by command or conversation.
+  - Settings changed by command or conversation, in **scopes**: the user's
+    file and a `.bunko/` in any folder, the closest winning. Found from where
+    the report goes, including by its real path behind a symlinked root.
   - Six kinds with audiences, plus presets; simple, project, and experiment
     layouts; house and brief themes. Every figure with media expands into a
-    resizable overlay.
-  - `check --fix`, and `bunko skill install` for Claude Code and Codex.
+    resizable overlay; the report's light/dark switch follows Bunko's.
+  - `check --fix`, `restyle` (a report onto the current version of its
+    theme), and `bunko skill install` for Claude Code and Codex.
+  - On its first run, the skill offers to replace competing report rules in
+    `CLAUDE.md` / `AGENTS.md`, and every computed number must come from code
+    saved in the workspace.
+- First real use, on 2026-11-29: Ivan set `/report` up for his experiments
+  and wrote a status report with it. Each problem it hit became a fix:
+  the root behind a symlink got no links; the setup proposed the wrong path;
+  chart labels were clipped; init froze the default guidelines into the
+  user's file; a number came from a script left in a temporary folder.
 - The overlay video player now owns its media folder (a folder picker or a
   typed path), so reports embed it with two calls and Bunko needs no media
   logic. Checked: Bunko serves DVC-symlinked media with correct types.
@@ -135,12 +147,29 @@ should hand out links to them, and help agents write reports worth reading.
   - A slow first load of places can no longer undo a new favorite.
   - The Biome hook now covers every front-end file.
 
-**Learned.** A race in a test is worth reproducing before calling it flaky:
-the "flaky" favorites test was a real stale-overwrite bug. And a test meant to
-reproduce a bug has to fail without the fix first.
+**Decided.** Bunko owns the reading side (where documents go, how they look,
+how they're found), not projects or agent instructions: no `workspace`
+command, and no writing to `CLAUDE.md` except by the skill, with consent.
+Settings scopes use "closest wins" rather than stacking, so there's always one
+answer to which rules apply. Project-specific pieces, such as the overlay
+video player's embedding, live in the user's config and the player, not in
+Bunko. See [Report design](Report-Design.md).
 
-**Next.** Set up `/report` for daily use and try it on real work, then
-`bundle`, the Reports sidebar section, and the Claude Code plugin.
+**Learned.**
+- A race in a test is worth reproducing before calling it flaky: the "flaky"
+  favorites test was a real stale-overwrite bug. And a test meant to
+  reproduce a bug has to fail without the fix first.
+- One real session found more than the test suite did. The fastest way to
+  harden the report kit was to use it on real work and turn each snag into a
+  fix and a test.
+- Symlinked roots are normal (a data drive behind a home folder), so every
+  path-based lookup (links, workspaces, scopes, builders) has to treat the
+  real path and the configured one as the same place.
+
+**Next.** Release 0.4.0. Then set up Resideo reports with the overlay player
+(a folder-scoped theme and guideline), test the new-user path on a fresh
+machine, and on to `bundle`, the Reports sidebar section, and the Claude Code
+plugin.
 
 ## What comes next
 
