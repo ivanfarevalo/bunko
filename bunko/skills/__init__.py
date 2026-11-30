@@ -8,10 +8,12 @@ CODEX_HOME move those folders, as they do for the agents themselves.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import pkgutil
 
-SKILLS = ("report",)
+SKILLS = ("bunko",)
+RETIRED = ("report",)  # earlier names of Bunko's skills, removed on install
 AGENTS = ("claude", "codex")
 
 
@@ -53,19 +55,36 @@ def install(agents=AGENTS, names=SKILLS) -> list:
                     out.write(text)
             status = "unchanged" if previous == text else "updated" if previous else "installed"
             written.append({"agent": agent, "skill": name, "path": path, "status": status})
+        for name in RETIRED:
+            path = target(agent, name)
+            if _ours(path):
+                os.remove(path)
+                if agent == "claude":
+                    with contextlib.suppress(OSError):  # the folder may hold something else too
+                        os.rmdir(os.path.dirname(path))
+                written.append({"agent": agent, "skill": name, "path": path, "status": "removed"})
     return written
+
+
+def _ours(path: str) -> bool:
+    """Whether a file at a retired skill's place is Bunko's, and not someone else's skill of that name."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return "bunko report" in handle.read()
+    except OSError:
+        return False
 
 
 def main(argv: list) -> None:
     parser = argparse.ArgumentParser(
         prog="bunko skill",
-        description="Install Bunko's skills for AI agents: /report for Claude Code, and a report prompt for Codex.",
+        description="Install Bunko's skills for AI agents: /bunko for Claude Code and Codex.",
     )
     sub = parser.add_subparsers(dest="action", required=True)
     add = sub.add_parser("install", help="install or update the skills")
     add.add_argument("--agent", choices=(*AGENTS, "all"), default="all")
     show = sub.add_parser("show", help="print a skill")
-    show.add_argument("name", nargs="?", default="report", choices=SKILLS)
+    show.add_argument("name", nargs="?", default="bunko", choices=SKILLS)
     args = parser.parse_args(argv)
     if args.action == "show":
         print(source(args.name), end="")

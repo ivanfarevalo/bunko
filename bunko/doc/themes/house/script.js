@@ -3,7 +3,7 @@
 // right away, to avoid a flash; the rest binds once the page is parsed.
 (() => {
   const WIDTH_KEY = "houseStyle.playerFrameWidth";
-  // The same key and format as the Bunko app's own switch. Inside Bunko the report shares its origin, so the two
+  // The same key and format as the Bunko app's own switch. Inside Bunko the document shares its origin, so the two
   // switches follow each other through the browser's storage event.
   const THEME_KEY = "bunko.theme";
 

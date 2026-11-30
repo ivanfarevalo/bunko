@@ -47,7 +47,7 @@ bunko/
     word.py         .docx to HTML
     excel.py        .xlsx to rows
   registry.py       records of running servers, for `bunko link`
-  report/           `bunko report`: settings, themes, workspaces, checks
+  doc/              `bunko doc`: settings, themes, workspaces, checks
     themes/house/   the built-in theme
   skills/           skills for agents (report/SKILL.md) and `bunko skill install`
   service.py        `bunko service`: systemd user units

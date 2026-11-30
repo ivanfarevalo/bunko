@@ -12,11 +12,11 @@ the [README](../README.md) covers installing and launching.
 | [Implementation](Implementation.md) | How it's built: the server, the browser app, storage, security, and key decisions |
 | [Phases](Phases.md) | The project's history, phase by phase, from the first research to now |
 | [Roadmap](Roadmap.md) | What's next, including "ask your files" with LLMs |
-| [Report design](Report-Design.md) | The agreed design for `/report` and `bunko report` |
+| [Report design](Report-Design.md) | The agreed design for `/bunko` and `bunko doc` (first called `/report` and `bunko report`) |
 
 ## Status
 
-**Version 0.3.0**, in daily use. As of 2026-11-25:
+**Version 0.3.0** released, **0.4.0** prepared. As of 2026-11-29:
 
 - Public at [github.com/ivanfarevalo/bunko](https://github.com/ivanfarevalo/bunko),
   with CI on Linux and macOS and a tag-driven release workflow.
@@ -24,8 +24,9 @@ the [README](../README.md) covers installing and launching.
   books" in Japanese) on 2026-11-24.
 - Released 0.3.0 on 2026-11-26: `uvx bunko`, `uv tool install bunko`, or the
   `install.sh` one-liner.
-- In progress: the companion for AI agents: `bunko link` and `/report` are
-  built (unreleased). See [Phases](Phases.md#phase-5-a-companion-for-ai-agents-in-progress-from-2026-11-26).
+- 0.4.0, the companion for AI agents, is ready to release: `bunko link` and
+  `/bunko` (documents), in use for Ivan's experiment reports. See
+  [Phases](Phases.md#phase-5-a-companion-for-ai-agents-040-2026-11-26-to-2026-11-29).
 
 ## Keeping the wiki current
 

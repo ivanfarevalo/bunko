@@ -44,6 +44,18 @@ screenshots, are in [docs/features.md](../docs/features.md).
 - **Links to everything:** each view has a URL, including a line, a search
   term, a sheet, or a moment in a video. *0.1 to 0.3*
 
+## Reports and links, for people and agents
+
+- **`bunko link PATH`** prints the URL that opens a file in the running
+  server that serves it; `bunko servers` lists them. *0.4*
+- **`bunko doc`** makes HTML documents in a consistent theme and folder
+  layout: kinds with audiences and guidelines, workspace layouts, the house
+  and brief themes, `check --fix`, `restyle`, and settings in folder scopes.
+  *0.4*
+- **The `/bunko` skill** for Claude Code and Codex (`bunko skill install`):
+  the agent writes the report your way, asks where setting changes apply, and
+  hands you the link. *0.4*
+
 ## Access and running
 
 - **Access modes:** open (the default, like `http.server`), Tailscale identity

@@ -1,51 +1,51 @@
 ---
-name: report
-description: Write up the current work as an HTML report, in the user's configured style and folder layout, and give them the Bunko link. Use when the user types /report, or asks for a report, write-up, explainer, status update, proposal, or review of what you've been working on.
+name: bunko
+description: Write a document for people to read (a results report, status update, explainer, proposal, review, write-up, lesson, or any other kind the user has set up) as an HTML page in their configured style and folder layout, and give them the Bunko link. Use when the user types /bunko, or asks for any of these about the work at hand.
 ---
 
-# Write a report
+# Write a document
 
-The `bunko report` commands handle where a report goes, how it looks, and
+The `bunko doc` commands handle where a document goes, how it looks, and
 checking it. You write the content. Every command prints JSON.
 
 ## 1. Settings
 
-Run `bunko report config show`.
+Run `bunko doc config show`.
 
 - If `configured` is false, this is the first run. Propose a root folder for
-  reports, a layout (`bunko report layout list`), and a theme
-  (`bunko report theme list`). If `bunko servers` lists a running server,
-  prefer a root inside the folder it serves, so reports get a link. Use the
+  documents, a layout (`bunko doc layout list`), and a theme
+  (`bunko doc theme list`). If `bunko servers` lists a running server,
+  prefer a root inside the folder it serves, so documents get a link. Use the
   path the server sees: if it reaches the folder through a symlink, propose
   the symlinked path. Before proposing a root, check that `bunko link ROOT`
   prints a URL. Ask the
   user to confirm or adjust in one question, then save with
-  `bunko report init --root … --layout … --theme …`.
+  `bunko doc init --root … --layout … --theme …`.
 - On that first run, also read the user's agent instructions: the global ones
   (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) and the current project's
   (`CLAUDE.md`, `AGENTS.md`). Look only for instructions about reports and
   documents that would compete with this skill, such as a stylesheet to
   inline, a fixed report file name, or where reports are saved. If you find
   any, show the user the passage and a suggested replacement that points to
-  `/report` instead, and carry over anything worth keeping into the Bunko
+  `/bunko` instead, and carry over anything worth keeping into the Bunko
   settings (a kind, a layout, guidelines). Change the file only if they say
   yes. Leave everything else in those files alone.
 - **Keep every settings change in Bunko, never only in this conversation.**
   When the user asks for a change ("put write-ups in notes/", "add a kind for
   weekly updates", "use system fonts"), confirm it, then save it with
-  `bunko report kind|layout|theme|config … --scope …`.
+  `bunko doc kind|layout|theme|config … --scope …`.
 - **Every change has a scope: where it applies.** Settings can live with the
   user (`--scope user`, everywhere they work) or in any folder
-  (`--scope FOLDER`, for every report under it). For each setting, the
+  (`--scope FOLDER`, for every document under it). For each setting, the
   closest scope wins whole: guidelines at a narrower scope replace the
   broader ones, they don't add to them. Kinds and layouts are settled by name.
   - Unless the user already said where, ask in one short question, with a
-    default. Offer: the folder Bunko serves that holds the reports (from
+    default. Offer: the folder Bunko serves that holds the documents (from
     `bunko servers`; the usual home for a team's or project's settings, and
     the default), just this workspace, or the user everywhere. Name the real
     folders. If there's only one sensible place, say where and don't ask.
   - Before saving at a narrower scope, run
-    `bunko report config show --at FOLDER`. Its `from` says which scope each
+    `bunko doc config show --at FOLDER`. Its `from` says which scope each
     setting comes from. If the change would replace something from further
     out, show the user what they'd replace, and fold in what they want to
     keep.
@@ -53,58 +53,58 @@ Run `bunko report config show`.
 
 ## 2. Kind
 
-Run `bunko report kind list` and pick the kind whose description fits the
+Run `bunko doc kind list` and pick the kind whose description fits the
 work. If none fits, or you're unsure, ask the user, offering the likely kinds
-plus "something else". `bunko report kind presets` has more ready-made kinds
+plus "something else". `bunko doc kind presets` has more ready-made kinds
 (comparison, postmortem, runbook): add one with
-`bunko report kind add NAME --preset NAME`. For something new, agree on a
+`bunko doc kind add NAME --preset NAME`. For something new, agree on a
 name, a description, the audience, guidelines, and sections with the user,
-then add it with `bunko report kind add …`.
+then add it with `bunko doc kind add …`.
 
 ## 3. Workspace and file
 
-Decide which workspace the report belongs to. If the working folder is inside
-the root, it's that one. Otherwise, check `bunko report list NAME` for an
+Decide which workspace the document belongs to. If the working folder is inside
+the root, it's that one. Otherwise, check `bunko doc list NAME` for an
 existing one, and ask when it's unclear. Then run:
 
-    bunko report new KIND "Title" [--workspace NAME]
+    bunko doc new KIND "Title" [--workspace NAME]
 
-It finds or creates the workspace and the report file, and never overwrites
+It finds or creates the workspace and the document file, and never overwrites
 one. Read its output:
 
 - `link`: give it to the user now. Bunko reloads the page as you write, so
   they can watch it fill in. If it's null, no running Bunko serves the folder.
-- `existed: true`: a report with this title is already there. Update it, and
+- `existed: true`: a document with this title is already there. Update it, and
   read it first. Don't create a second one.
 - `guidelines` (general, then the layout's, then the kind's) and `audience`:
   follow them. They're defaults the user chose, not rigid rules.
 - `files_created`: a new workspace's starter files, such as `README.md`. Fill
   them in.
-- `data`: the folder for this report's images, video, data files, and PDFs.
+- `data`: the folder for this document's images, video, data files, and PDFs.
   Create it when you need it.
 - `builder`: if set, this kind is built from data. Write the content in the
   builder script (it reads results and makes the tables and figures), then run
-  it with `python3 BUILDER`. Never edit that report's HTML by hand: the next
+  it with `python3 BUILDER`. Never edit that document's HTML by hand: the next
   build replaces it.
 
 The layout is a starting point. Add the files and folders the work needs. Save
 plans as `PLAN.md` and working notes in `notes/` inside the workspace, so the
 user can read them too. If the user reorganizes a workspace and likes it,
 offer to save that as a named layout:
-`bunko report layout add NAME --from CURRENT …`.
+`bunko doc layout add NAME --from CURRENT …`.
 
 ## 4. Write
 
 - Replace the placeholders. Keep the page's structure: a `<section id=…>` with
-  an `<h2>` for each part. `bunko report check --fix` rebuilds the contents
+  an `<h2>` for each part. `bunko doc check --fix` rebuilds the contents
   list from the sections.
 - Make it visual. Charts, plots, diagrams, images, and video usually carry a
   result better than prose; give each a one-line takeaway in its
   `<figcaption>`. Every `<figure>` with an image, video, chart, or embedded page
   gets expand and open-in-tab buttons automatically. Use interactivity only
   where exploring the data helps the reader, and ask when you're unsure.
-- Never edit inside the `<!-- bunko:theme -->` block: `bunko report restyle`
-  replaces it when the theme improves. If a report needs styles of its own,
+- Never edit inside the `<!-- bunko:theme -->` block: `bunko doc restyle`
+  replaces it when the theme improves. If a document needs styles of its own,
   add a separate `<style>` after the block.
 - Use the theme's building blocks, defined in its stylesheet. In the house
   theme:
@@ -114,15 +114,15 @@ offer to save that as a named layout:
     right-aligns numbers;
   - `figure` with `figcaption`, and `figure.pair` for two side by side;
   - `pre` for code, which gets a copy button.
-- Every number you compute for the report must be reproducible from the
+- Every number you compute for the document must be reproducible from the
   workspace. Save the code that computes it in the workspace (with the
   experiment's code, or in the builder) and its output beside the other
   results, and name both in "How this was made". Never leave that work in a
   temporary folder.
-- Put each report's files in its `data` folder, and link to them with relative
-  paths, so the report opens from disk.
+- Put each document's files in its `data` folder, and link to them with relative
+  paths, so the document opens from disk.
 - Keep "How this was made" at the end current: sources, commands, commits. When
-  you update a report, set `<meta name="bunko:updated">` to today's date. When
+  you update a document, set `<meta name="bunko:updated">` to today's date. When
   the user says it's done, set `<meta name="bunko:status">` from `draft` to
   `final`.
 - Write for a reader who wasn't in this conversation: lead with the answer,
@@ -130,10 +130,10 @@ offer to save that as a named layout:
 
 ## 5. Check
 
-Run `bunko report check --fix FILE` and fix every error. Read the warnings;
+Run `bunko doc check --fix FILE` and fix every error. Read the warnings;
 fix the ones that matter. Run it again until there are no errors.
 
 ## 6. Finish
 
 Run `bunko link FILE` and give the user the URL. If no server serves the
-report, give the file path, and the command to start one: `bunko ROOT`.
+document, give the file path, and the command to start one: `bunko ROOT`.

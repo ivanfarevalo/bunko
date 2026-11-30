@@ -1,11 +1,11 @@
-"""The settings Bunko ships with: guidelines, kinds of report, presets, and layouts.
+"""The settings Bunko ships with: guidelines, kinds of document, presets, and layouts.
 
 Users override any of these in their own settings. Kinds and layouts here are
 starting points, not rules.
 """
 
 GUIDELINES = (
-    "Organize the report so a reader who wasn't there can follow it: lead with the point, then the support. "
+    "Organize the document so a reader who wasn't there can follow it: lead with the point, then the support. "
     "Make it visual: use charts, plots, diagrams, images, and video wherever they carry the point better than "
     "prose or a table, and give each one a one-line takeaway. Add interactivity (filters, toggles, sliders, "
     "linked views) only where exploring the data helps the reader; when you're unsure it's worth it, ask."
@@ -84,7 +84,7 @@ KINDS = {
     },
 }
 
-# Kinds ready to add with `bunko report kind add NAME --preset NAME`, but not on by default.
+# Kinds ready to add with `bunko doc kind add NAME --preset NAME`, but not on by default.
 PRESETS = {
     "comparison": {
         "description": "Compares options (tools, models, approaches) against criteria and recommends one.",

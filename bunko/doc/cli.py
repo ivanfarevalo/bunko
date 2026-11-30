@@ -1,4 +1,4 @@
-"""`bunko report ...`: settings, themes, and report files, for people and agents.
+"""`bunko doc ...`: settings, themes, and document files, for people and agents.
 
 Every command prints JSON, so an agent can read the result, and a person can too.
 Settings changes go to the user's file, or to a folder's with --scope FOLDER (see config.py for how scopes work).
@@ -26,8 +26,8 @@ def split(text: str | None) -> list:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="bunko report",
-        description="Make and check HTML reports in a consistent style and layout. See docs/reports.md.",
+        prog="bunko doc",
+        description="Make and check HTML documents in a consistent style and layout. See docs/documents.md.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--scope",
             metavar="user|FOLDER",
             help="where a change is saved: user (the default; you, everywhere) or a folder "
-            "(FOLDER/.bunko/report.json, for every report under it)",
+            "(FOLDER/.bunko/doc.json, for every document under it)",
         )
         where.add_argument(
             "--project",
@@ -52,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     init = scoped("init", help="first-time setup: where workspaces go, the layout, and the theme")
     init.add_argument("--root", help="folder that holds the workspaces (default ~/reports)")
     init.add_argument("--layout", help="layout for new workspaces (default simple)")
-    init.add_argument("--theme", help="theme for reports (default house)")
+    init.add_argument("--theme", help="theme for documents (default house)")
     init.add_argument(
         "--fonts", choices=config.FONTS, help="web fonts (default) or system fonts only"
     )
@@ -62,10 +62,10 @@ def build_parser() -> argparse.ArgumentParser:
     settings.add_argument("key", nargs="?", choices=config.SCALARS)
     settings.add_argument("value", nargs="?")
     settings.add_argument(
-        "--at", metavar="FOLDER", help="show the settings in effect for reports in this folder"
+        "--at", metavar="FOLDER", help="show the settings in effect for documents in this folder"
     )
 
-    kind = scoped("kind", help="list, add, edit, or remove report kinds; see presets")
+    kind = scoped("kind", help="list, add, edit, or remove document kinds; see presets")
     kind.add_argument("action", choices=["list", "presets", "add", "edit", "remove"])
     kind.add_argument("name", nargs="?")
     kind.add_argument("--preset", help="start from a preset kind (see kind presets)")
@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_const",
         const=True,
         default=None,
-        help="give reports of this kind a builder script, so they can be rebuilt from data",
+        help="give documents of this kind a builder script, so they can be rebuilt from data",
     )
     kind.add_argument("--no-builder", dest="builder", action="store_const", const=False)
     kind.add_argument("--theme", help="theme for this kind only")
@@ -109,7 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--place",
         action="append",
         metavar="KIND=DIR",
-        help="where reports of a kind go inside the workspace (* for the rest); repeatable",
+        help="where documents of a kind go inside the workspace (* for the rest); repeatable",
     )
     layout.add_argument(
         "--builders", metavar="DIR", help="folder for builder scripts (default build)"
@@ -117,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     layout.add_argument(
         "--data",
         metavar="DIR",
-        help="folder for reports' images and files, one subfolder each (default data)",
+        help="folder for documents' images and files, one subfolder each (default data)",
     )
 
     theme = scoped("theme", help="list, copy, or choose themes")
@@ -128,7 +128,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     new = sub.add_parser(
-        "new", help="find or create the workspace and the report file, and print their paths"
+        "new", help="find or create the workspace and the document file, and print their paths"
     )
     new.add_argument("kind")
     new.add_argument("title")
@@ -137,7 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="workspace name (a folder under the root) or path; default: the one you're in",
     )
 
-    listing = sub.add_parser("list", help="the reports in a workspace")
+    listing = sub.add_parser("list", help="the documents in a workspace")
     listing.add_argument("workspace", nargs="?", help="name or path; default: the one you're in")
 
     render = sub.add_parser("render", help="render a page from a JSON spec (for builder scripts)")
@@ -145,18 +145,18 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("-o", "--output", required=True)
     render.add_argument("--theme")
 
-    checks = sub.add_parser("check", help="check a report for broken contents, links, and paths")
+    checks = sub.add_parser("check", help="check a document for broken contents, links, and paths")
     checks.add_argument("file")
     checks.add_argument(
         "--fix", action="store_true", help="rebuild the contents list from the sections first"
     )
     restyle = sub.add_parser(
         "restyle",
-        help="update reports to the current version of their theme, keeping their content",
+        help="update documents to the current version of their theme, keeping their content",
     )
     restyle.add_argument("files", nargs="+")
     restyle.add_argument(
-        "--dry-run", action="store_true", help="say which reports would change, without writing"
+        "--dry-run", action="store_true", help="say which documents would change, without writing"
     )
     return parser
 
@@ -166,7 +166,7 @@ def main(argv: list) -> None:
     try:
         COMMANDS[args.command](args)
     except ConfigError as error:
-        sys.exit(f"bunko report: {error}")
+        sys.exit(f"bunko doc: {error}")
 
 
 def cmd_init(args) -> None:
@@ -359,7 +359,7 @@ def cmd_list(args) -> None:
     path, exists = workspace.resolve(settings, args.workspace)
     if not path or not exists:
         raise ConfigError("No such workspace. Pass a name under the root, or a path.")
-    emit({"workspace": path, "reports": workspace.reports(settings, path)})
+    emit({"workspace": path, "documents": workspace.documents(settings, path)})
 
 
 def cmd_render(args) -> None:
@@ -424,7 +424,7 @@ def cmd_restyle(args) -> None:
             raise ConfigError(f"No such file: {path}")
         settings = Settings(os.path.dirname(os.path.abspath(path)))
         results.append(workspace.restyle(settings, path, write=not args.dry_run))
-    emit({"reports": results, "written": not args.dry_run})
+    emit({"documents": results, "written": not args.dry_run})
 
 
 COMMANDS = {

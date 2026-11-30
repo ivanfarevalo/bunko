@@ -1,6 +1,6 @@
-"""Mechanical checks on a report, so an agent can fix what it would otherwise miss.
+"""Mechanical checks on a document, so an agent can fix what it would otherwise miss.
 
-Errors make `bunko report check` fail; warnings are worth a look. `fix` rebuilds
+Errors make `bunko doc check` fail; warnings are worth a look. `fix` rebuilds
 the contents list from the page's sections, which is the most common slip.
 """
 
@@ -95,7 +95,7 @@ def check(path: str) -> list:
     if not page.charset:
         add("error", 1, 'No <meta charset="utf-8">: text may garble when opened from disk.')
     if not page.kind:
-        add("warning", 1, 'No <meta name="bunko:kind">: Bunko won\'t list this as a report.')
+        add("warning", 1, 'No <meta name="bunko:kind">: Bunko won\'t list this as a document.')
     listed = {target for target, _ in page.contents}
     for section_id, line, heading in page.sections if page.has_contents else ():
         if section_id not in listed:
@@ -135,7 +135,7 @@ def _resource(folder: str, tag: str, attribute: str, value: str, line: int) -> l
             _problem(
                 "warning",
                 line,
-                f"Absolute path {value}: it only works on this machine. Use a path relative to the report.",
+                f"Absolute path {value}: it only works on this machine. Use a path relative to the document.",
             )
         ]
     if url.scheme:

@@ -1,6 +1,12 @@
 # Design: reports (`/report` and `bunko report`)
 
-Status: agreed 2026-11-28; phase 1 built and its defaults polished the same day. docs/reports.md describes what's built; this page records the decisions. Phases are at the end. Change this page
+**Renamed 2026-11-30:** `/report` is now `/bunko`, `bunko report` is
+`bunko doc`, and `report.json` is `doc.json`, because most of what it makes
+isn't a report. This page keeps the original names where it records the
+decisions as they were made; [docs/documents.md](../docs/documents.md) has
+the current ones.
+
+Status: agreed 2026-11-28; phase 1 built and its defaults polished the same day. docs/documents.md describes what's built; this page records the decisions. Phases are at the end. Change this page
 when a decision changes, and say why.
 
 ## What it's for
