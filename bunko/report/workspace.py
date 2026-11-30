@@ -221,11 +221,12 @@ BUILDER = '''#!/usr/bin/env python3
 """Build {report_name} from this workspace's data. Rerun it whenever the data changes."""
 
 import json
+import os
 import pathlib
 import subprocess
 
-HERE = pathlib.Path(__file__).resolve().parent
-WORKSPACE = (HERE / {to_workspace}).resolve()
+HERE = pathlib.Path(os.path.abspath(__file__)).parent  # not resolved: keep the path it was run by, symlinks and all
+WORKSPACE = pathlib.Path(os.path.normpath(HERE / {to_workspace}))
 REPORT = WORKSPACE / {report}
 
 
@@ -240,7 +241,7 @@ spec = {{
     "summary": "One-paragraph summary.",
     "sections": sections(),
     "meta": {{"kind": {kind}, "workspace": WORKSPACE.name, "status": "draft"}},
-    "provenance": {{"Rebuild with": "python3 " + str(pathlib.Path(__file__).resolve().relative_to(WORKSPACE))}},
+    "provenance": {{"Rebuild with": "python3 " + os.path.relpath(os.path.abspath(__file__), WORKSPACE)}},
 }}
 subprocess.run(["bunko", "report", "render", "-o", str(REPORT)], input=json.dumps(spec), text=True, check=True)
 print(REPORT)

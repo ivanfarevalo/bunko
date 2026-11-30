@@ -62,6 +62,31 @@ def scope_files(start: str | None = None) -> list:
     ]
 
 
+def _inside(path: str, folder: str) -> bool:
+    try:
+        return os.path.commonpath([folder, path]) == folder
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def through_root(path: str, roots: list) -> str:
+    """path as it sits under a configured root, when it was given by the real location behind a symlinked root.
+
+    Scopes are found by walking up the path, so ~/work/experiments/x (a symlink to a data drive) and the drive's
+    own path to x must be walked the same way to get the same settings.
+    """
+    path = os.path.abspath(os.path.expanduser(path))
+    for root in roots:
+        if _inside(path, root):
+            return path
+        real_root = os.path.realpath(root)
+        real = os.path.realpath(path)
+        if real_root != root and _inside(real, real_root):
+            rest = os.path.relpath(real, real_root)
+            return root if rest == "." else os.path.join(root, rest)
+    return path
+
+
 def scope_file(scope: str | None, start: str | None = None) -> str:
     """The file a change goes to. scope: "user" (or None), "project" (the nearest existing scope at or above the
     working folder, else that folder), or a folder."""
@@ -140,12 +165,33 @@ class Settings:
     def __init__(self, start: str | None = None):
         self.user_file = user_path()
         self.user = read(self.user_file)
+        start = through_root(start or os.getcwd(), self._roots(start))
+        self.start = start
         self.folders = scope_dirs(start)  # outermost first
         self.scopes = [(path, read(path)) for path in scope_files(start)]
         self.sources = {}
         self.data = merge({}, DEFAULTS, self.sources, "built-in")
         for path, layer in [(self.user_file, self.user), *self.scopes]:
             self.data = merge(self.data, layer, self.sources, path)
+
+    def _roots(self, start: str | None) -> list:
+        """The configured roots that could hold start: the user's, and any set by a scope above it."""
+        roots = []
+        layers = [("", {**DEFAULTS, **self.user})] + [
+            (path, read(path)) for path in scope_files(start)
+        ]
+        for source, layer in layers:
+            root = layer.get("root")
+            if not root:
+                continue
+            root = os.path.expanduser(root)
+            if not os.path.isabs(root):
+                base = (
+                    os.path.dirname(os.path.dirname(source)) if source else os.path.expanduser("~")
+                )
+                root = os.path.join(base, root)
+            roots.append(os.path.normpath(root))
+        return roots[::-1]  # closest first
 
     @property
     def configured(self) -> bool:

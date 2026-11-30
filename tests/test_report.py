@@ -194,6 +194,40 @@ class Scopes(Case):
         self.assertEqual(shown["from"]["theme"], str(self.company / ".bunko" / "report.json"))
         self.assertEqual(shown["from"]["root"], config.user_path())
 
+    def test_the_real_path_behind_a_symlinked_root_gets_the_same_settings(self):
+        drive = self.dir / "drive"
+        (drive / "exp1").mkdir(parents=True)
+        self.experiments.rmdir()
+        self.experiments.symlink_to(drive)
+        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        for path in (self.experiments / "exp1", drive / "exp1", drive / "exp1" / "not yet made"):
+            self.assertEqual(config.Settings(str(path)).data["theme"], "brief", path)
+        self.assertEqual(
+            config.Settings(str(self.dir)).data["theme"], "house"
+        )  # outside: unchanged
+
+    def test_a_builder_run_by_its_real_path_keeps_the_folder_settings(self):
+        drive = self.dir / "drive"
+        drive.mkdir()
+        self.experiments.rmdir()
+        self.experiments.symlink_to(drive)
+        self.run_report("config", "set", "theme", "brief", "--scope", str(self.company))
+        result, _, _ = self.run_report("new", "results", "Speed", "--workspace", "gates")
+        real_builder = os.path.realpath(result["builder"])
+        self.assertTrue(real_builder.startswith(str(drive)))
+        shim = self.dir / "bin" / "bunko"  # the builder calls bunko from PATH
+        shim.parent.mkdir()
+        repo = pathlib.Path(__file__).resolve().parent.parent
+        shim.write_text(f'#!/bin/sh\nPYTHONPATH="{repo}" exec "{sys.executable}" -m bunko "$@"\n')
+        shim.chmod(0o755)
+        env = dict(os.environ, PATH=f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+        import subprocess
+
+        subprocess.run([sys.executable, real_builder], env=env, check=True, capture_output=True)
+        page = pathlib.Path(result["report"]).read_text()
+        self.assertIn('content="brief"', page)
+        self.assertIn("python3 build/speed.py", page)  # relative, whichever path ran it
+
     def test_a_workspace_reached_through_a_symlinked_root_keeps_its_scopes(self):
         drive = self.dir / "drive"
         (drive / "exp1").mkdir(parents=True)

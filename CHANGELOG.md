@@ -18,6 +18,9 @@
   the command runs. Every change takes `--scope user|FOLDER`; `config show
   --at FOLDER` says where each setting comes from; `/report` asks where a
   change should apply.
+  A folder reached by its real path behind a symlinked root gets the same
+  settings as through the root, and builder scripts keep the path they were
+  run by.
 - `bunko report restyle FILE…` updates reports to the current version of
   their theme without touching their content. Reports now mark their theme
   block and record their theme.
