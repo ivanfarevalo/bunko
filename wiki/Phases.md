@@ -171,7 +171,9 @@ Bunko. See [Report design](Report-Design.md).
   real path and the configured one as the same place.
 
 **Released 0.4.0** on 2026-11-30: on PyPI, and as a GitHub release with
-`bunko.pyz` and `install.sh`.
+`bunko.pyz` and `install.sh`. **0.4.1** followed on 2026-12-01: styles (colors
+and fonts) apart from themes (the page), after setting up Resideo documents
+showed one style needed a copy of every theme.
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh

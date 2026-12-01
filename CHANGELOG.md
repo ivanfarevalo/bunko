@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
+
+Styles: colors and fonts, chosen apart from the page's structure.
 
 - **Styles: colors and fonts, apart from themes.** A style (`bunko doc style
   new|use|list`) sets the color and font tokens; a theme sets the page's
