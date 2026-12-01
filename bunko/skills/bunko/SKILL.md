@@ -1,6 +1,6 @@
 ---
 name: bunko
-description: Write a document for people to read (a results report, status update, explainer, proposal, review, write-up, lesson, or any other kind the user has set up) as an HTML page in their configured style and folder layout, and give them the Bunko link. Use when the user types /bunko, or asks for any of these about the work at hand.
+description: Turn your work into an HTML document (report, status update, explainer, proposal) in your custom theme and layout, linked in Bunko. Use when the user types /bunko, or asks for a report, status update, explainer, proposal, review, write-up, lesson, or another kind they've set up, about the work at hand.
 ---
 
 # Write a document
