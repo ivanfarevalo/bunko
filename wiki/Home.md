@@ -16,7 +16,7 @@ the [README](../README.md) covers installing and launching.
 
 ## Status
 
-**Version 0.4.1**, released 2026-12-01. As of that day:
+**Version 0.4.2**, released 2026-12-01. As of that day:
 
 - Public at [github.com/ivanfarevalo/bunko](https://github.com/ivanfarevalo/bunko),
   with CI on Linux and macOS and a tag-driven release workflow.
