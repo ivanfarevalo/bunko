@@ -677,6 +677,30 @@ class Styles(Case):
         self.assertIn("--on-color: #ffffff", page)  # from house
         self.assertLess(page.index("--paper: #f7f6f2"), page.index("--accent: #d7282d"))
 
+    def test_sample_shows_every_block_in_the_chosen_style(self):
+        self.init()
+        made, _, _ = self.run_doc("style", "new", "plum")
+        css = pathlib.Path(made["created"]) / "style.css"
+        css.write_text(":root { --accent: #6b2d5c; }\n")
+        out, _, _ = self.run_doc("sample", "--style", "plum")
+        page = pathlib.Path(out["written"])
+        self.assertEqual(page, self.root / "bunko-sample" / "sample.html")
+        html = page.read_text()
+        for block in (
+            'class="takeaway"',
+            'class="note"',
+            'table class="data"',
+            'svg class="chart"',
+            "<pre>",
+        ):
+            self.assertIn(block, html)
+        self.assertIn("--accent: #6b2d5c", html)
+        self.assertTrue((page.parent / "data" / "sample" / "frame.png").is_file())
+        checked, _, _ = self.run_doc("check", str(page))
+        self.assertEqual(checked["errors"], 0)
+        brief, _, _ = self.run_doc("sample", "-o", str(self.dir / "b.html"), "--theme", "brief")
+        self.assertEqual(brief["theme"], "brief")
+
     def test_system_fonts_load_no_font_link(self):
         self.init("--fonts", "system")
         result, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
@@ -754,6 +778,16 @@ class Skill(Case):
         self.assertTrue(codex.startswith("---\ndescription: "))
         self.assertNotIn("name: bunko", codex)
         self.assertIn("bunko doc new", codex)
+
+    def test_install_explains_bunko_and_the_skill(self):
+        self.assertFalse(skills.installed())
+        out = io.StringIO()
+        with redirect_stdout(out):
+            skills.main(["install"])
+        text = out.getvalue()
+        self.assertTrue(skills.installed())
+        for words in ("A file server.", "/bunko explain this repo to me", "document kind", "scope"):
+            self.assertIn(words, text)
 
     def test_install_retires_the_old_report_skill_but_not_someone_elses(self):
         ours = self.dir / "claude" / "skills" / "report" / "SKILL.md"

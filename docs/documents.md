@@ -7,7 +7,7 @@ hand with `bunko doc`.
 
 - [With an agent: /bunko](#with-an-agent-bunko)
 - [Settings](#settings)
-- [Kinds](#kinds)
+- [Document kinds](#document-kinds)
 - [Workspaces and layouts](#workspaces-and-layouts)
 - [Themes](#themes)
 - [Commands](#commands)
@@ -24,7 +24,8 @@ bunko skill install          # Claude Code (~/.claude/skills) and Codex (~/.code
 Then, in an agent session, type `/bunko`, or ask for a write-up, status
 update, proposal, or review. The agent does the following:
 
-1. **Checks your settings.** The first time, it proposes where documents go,
+1. **Checks your settings.** The first time, it gives a short overview of what
+   it can do and what you can change, then proposes where documents go,
    which layout, and which theme, and saves your answers. It also looks for
    document instructions in your `CLAUDE.md` or `AGENTS.md` that would compete
    with the skill, and offers a replacement. It changes nothing without your
@@ -37,8 +38,8 @@ update, proposal, or review. The agent does the following:
 5. **Writes it, following your guidelines.** Then it checks it with
    `bunko doc check` and fixes what the check finds.
 
-You can change any setting by asking: "put write-ups in notes/", "add a kind
-for weekly updates", "use system fonts". The agent saves the change with the
+You can change any setting by asking: "put write-ups in notes/", "add a document
+kind for weekly updates", "use system fonts". The agent saves the change with the
 commands below, so it applies to every later session and every agent.
 
 ## Settings
@@ -55,7 +56,7 @@ closest one wins**: a setting in `~/work/client/.bunko/` replaces the same
 setting from your own file, and one in an experiment's folder replaces both.
 Nothing adds up across scopes, so there's always one answer to "which
 guidelines apply here?". Kinds and layouts are settled by name, so a folder
-can add a kind without hiding the others. `bunko doc config show --at
+can add a document kind without hiding the others. `bunko doc config show --at
 FOLDER` lists the scopes in effect there, and `from` says where each setting
 comes from. A folder's `.bunko/themes/` holds themes for the documents under it.
 
@@ -75,7 +76,7 @@ Change them with the commands, which save to your own file unless you pass
 folder). Or edit the JSON. A scope can remove a kind or layout by setting it to
 `null`. With `/bunko`, the agent asks where a change should apply.
 
-## Kinds
+## Document kinds
 
 | Kind | For | Audience | Builder |
 |---|---|---|---|
@@ -235,6 +236,7 @@ Every command prints JSON.
 | `bunko doc list [WORKSPACE]` | The documents in a workspace, newest first |
 | `bunko doc check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
 | `bunko doc render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
+| `bunko doc sample [-o FILE] [--theme T] [--style S]` | Write a sample document that shows every building block, in your style: a first look, or a preview while designing a style |
 | `bunko doc restyle [--dry-run] [--style S] FILE…` | Update documents to the current version of their theme and style, or switch their style, keeping their content |
 
 Every document carries `<meta name="bunko:…">` tags (kind, theme, workspace,

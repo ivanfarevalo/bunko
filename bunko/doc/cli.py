@@ -12,7 +12,7 @@ import os
 import sys
 
 from . import check as checker
-from . import config, defaults, themes, workspace
+from . import config, defaults, sample, themes, workspace
 from .config import ConfigError, Settings
 
 
@@ -53,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--root", help="folder that holds the workspaces (default ~/reports)")
     init.add_argument("--layout", help="layout for new workspaces (default simple)")
     init.add_argument("--theme", help="theme for documents (default house)")
+    init.add_argument("--style", help="style: colors and fonts (default house)")
     init.add_argument(
         "--fonts", choices=config.FONTS, help="web fonts (default) or system fonts only"
     )
@@ -162,6 +163,15 @@ def build_parser() -> argparse.ArgumentParser:
     checks.add_argument(
         "--fix", action="store_true", help="rebuild the contents list from the sections first"
     )
+    sampler = sub.add_parser(
+        "sample", help="write a sample document showing every building block, in your style"
+    )
+    sampler.add_argument(
+        "-o", "--output", help="where to write it (default: ROOT/bunko-sample/sample.html)"
+    )
+    sampler.add_argument("--theme", help="theme to show (default: the configured one)")
+    sampler.add_argument("--style", help="style to show (default: the configured one)")
+
     restyle = sub.add_parser(
         "restyle",
         help="update documents to the current version of their theme, keeping their content",
@@ -458,6 +468,23 @@ def _summary(settings: Settings) -> dict:
     }
 
 
+def cmd_sample(args) -> None:
+    output = os.path.abspath(
+        args.output or os.path.join(_at_root().root, "bunko-sample", "sample.html")
+    )
+    settings = Settings(os.path.dirname(output))
+    theme = themes.Theme(args.theme or settings.data["theme"], settings)
+    style = args.style or settings.data["style"]
+    themes.locate(style, settings, "styles")
+    spec = sample.spec()
+    spec["meta"]["updated"] = spec["meta"]["created"] = workspace.today().isoformat()
+    os.makedirs(os.path.dirname(output), exist_ok=True)
+    sample.write_image(output)
+    with open(output, "w", encoding="utf-8") as out:
+        out.write(theme.render(spec, style=style))
+    emit({"written": output, "theme": theme.name, "style": style, "link": workspace.link(output)})
+
+
 def cmd_restyle(args) -> None:
     results = []
     for path in args.files:
@@ -482,4 +509,5 @@ COMMANDS = {
     "render": cmd_render,
     "check": cmd_check,
     "restyle": cmd_restyle,
+    "sample": cmd_sample,
 }

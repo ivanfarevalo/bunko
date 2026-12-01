@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **A first look.** `bunko skill install` explains what Bunko is (a file
+  server, and a writer for AI agents), with prompts to try and the settings
+  you can change by asking: style, theme, document kind, layout, and scope.
+  The first `/bunko` run opens with a short overview and offers a sample.
+  The server suggests the skill when it isn't installed.
+- **`bunko doc sample`** writes a sample document with every building block,
+  in your style: a first look, or a preview while designing a style.
+- `bunko doc init --style`.
+
 ## 0.4.1
 
 Styles: colors and fonts, chosen apart from the page's structure.

@@ -291,6 +291,13 @@ def print_banner(server: Server, args) -> None:
         print(
             "  warning: anyone who can reach this address can read these files. See docs/security.md."
         )
+    if sys.stdout.isatty():
+        from .skills import installed
+
+        if not installed():
+            print(
+                "  tip: `bunko skill install` adds /bunko, so Claude Code and Codex can write documents here."
+            )
     sys.stdout.flush()
 
 

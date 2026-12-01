@@ -8,19 +8,50 @@ description: Turn your work into an HTML document (report, status update, explai
 The `bunko doc` commands handle where a document goes, how it looks, and
 checking it. You write the content. Every command prints JSON.
 
+## The overview
+
+Show this on the first run, before the setup question, and whenever the user
+asks what Bunko or /bunko can do. Keep it to this length; adapt the examples to
+their work. When they ask later, add their current settings and where each is
+set (`bunko doc config show`):
+
+> **Bunko writes your work up as HTML documents** (reports, status updates,
+> explainers, proposals), saves them in your folders, and gives you a link
+> that opens them in Bunko.
+>
+> Things to ask for:
+> - "/bunko status update for my manager"
+> - "/bunko explain this repo to me", or "…the algorithms in this pipeline
+>   from first principles"
+> - "/bunko results of today's run, with plots"
+>
+> Change anything later, just by asking:
+> - **style**: colors and fonts;
+> - **theme**: the page's structure (side contents, or one column);
+> - **document kinds**: report, status update, explainer, or your own;
+> - **layout**: folders, and where each kind goes;
+> - **scope**: whether a change is for this project or everywhere you work.
+
+In everything you tell the user, say "document kind", not just "kind".
+
 ## 1. Settings
 
 Run `bunko doc config show`.
 
-- If `configured` is false, this is the first run. Propose a root folder for
-  documents, a layout (`bunko doc layout list`), and a theme
-  (`bunko doc theme list`). If `bunko servers` lists a running server,
+- If `configured` is false, this is the first run. Show the overview, then
+  ask three quick choices in one question: where documents go (a root
+  folder), the layout (`bunko doc layout list`), and the style (house, unless
+  they want their own colors and fonts). If `bunko servers` lists a running server,
   prefer a root inside the folder it serves, so documents get a link. Use the
   path the server sees: if it reaches the folder through a symlink, propose
   the symlinked path. Before proposing a root, check that `bunko link ROOT`
   prints a URL. Ask the
   user to confirm or adjust in one question, then save with
-  `bunko doc init --root … --layout … --theme …`.
+  `bunko doc init --root … --layout … --style …`.
+- After that setup, offer a first look: a short explainer of the folder
+  they're in (a real document about their own work), or a reference page of
+  every building block (`bunko doc sample`, which prints its link). If
+  they'd rather get on with what they asked for, do that.
 - On that first run, also read the user's agent instructions: the global ones
   (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) and the current project's
   (`CLAUDE.md`, `AGENTS.md`). Look only for instructions about reports and
@@ -28,11 +59,11 @@ Run `bunko doc config show`.
   inline, a fixed report file name, or where reports are saved. If you find
   any, show the user the passage and a suggested replacement that points to
   `/bunko` instead, and carry over anything worth keeping into the Bunko
-  settings (a kind, a layout, guidelines). Change the file only if they say
+  settings (a document kind, a layout, guidelines). Change the file only if they say
   yes. Leave everything else in those files alone.
 - **Keep every settings change in Bunko, never only in this conversation.**
-  When the user asks for a change ("put write-ups in notes/", "add a kind for
-  weekly updates", "use system fonts"), confirm it, then save it with
+  When the user asks for a change ("put write-ups in notes/", "add a document
+  kind for weekly updates", "use system fonts"), confirm it, then save it with
   `bunko doc kind|layout|theme|config … --scope …`.
 - **Every change has a scope: where it applies.** Settings can live with the
   user (`--scope user`, everywhere they work) or in any folder

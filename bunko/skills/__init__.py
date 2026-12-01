@@ -92,4 +92,38 @@ def main(argv: list) -> None:
     agents = AGENTS if args.agent == "all" else (args.agent,)
     for item in install(agents):
         print(f"{item['status']:<9} {item['agent']:<6} {item['path']}")
-    print("Updating Bunko? Run this again to update the skills too.")
+    print(OVERVIEW)
+
+
+def installed() -> bool:
+    """Whether the /bunko skill is installed for any agent."""
+    return any(os.path.isfile(target(agent, "bunko")) for agent in AGENTS)
+
+
+OVERVIEW = """
+Bunko is two things:
+
+  A file server.  `bunko` serves any folder read-only in your browser and renders what's
+                  in it: Markdown, HTML, PDF, Word, Excel, CSV, code, images, video. With
+                  search, favorites, tags, and live reload. Run `bunko` in a folder, or
+                  `bunko 8099 ~/notes`.
+
+  A writer, for AI agents.  /bunko in Claude Code or Codex writes your work up as an HTML
+                  document, saves it in your folders, and hands you a link that opens it in Bunko.
+
+Try, in Claude Code or Codex:
+  /bunko status update on this week's work, for my manager
+  /bunko explain this repo to me
+  /bunko explain the algorithms in this pipeline from first principles
+  /bunko results of today's experiment, with plots
+
+The first /bunko asks three things: where documents go, the folder layout, and the look.
+After that, change anything by asking Claude:
+  style          colors and fonts               "make a style with our brand colors"
+  theme          the page's structure           "use the one-column theme for short updates"
+  document kind  report, status, explainer...   "add a document kind for weekly updates"
+  layout         folders, and what goes where   "put write-ups in notes/"
+  scope          where a change applies         "only for this project" / "everywhere I work"
+
+See your settings: bunko doc config show      A sample page: bunko doc sample
+Updating Bunko later? Run `bunko skill install` again to update the skill too."""
