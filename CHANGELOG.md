@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
+
+A first look for new users.
 
 - **A first look.** `bunko skill install` explains what Bunko is (a file
   server, and a writer for AI agents), with prompts to try and the settings
@@ -10,6 +12,8 @@
 - **`bunko doc sample`** writes a sample document with every building block,
   in your style: a first look, or a preview while designing a style.
 - `bunko doc init --style`.
+- The `/bunko` skill's description leads with what it makes, since the skill
+  menu shows only its first words.
 - The house theme no longer ends each section with a "↑ contents" link; the
   side contents is always in reach.
 
