@@ -409,17 +409,6 @@ table.data td.wrap {
 .muted {
   color: var(--muted);
 }
-.pager {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 22px;
-  font-size: 14.5px;
-}
-.pager a {
-  color: var(--accent);
-  text-decoration: none;
-}
 a {
   color: var(--accent);
 }
@@ -817,7 +806,6 @@ table.data th[aria-sort="descending"]::after {
   .pf-tools,
   .pf-handle,
   .theme-switch,
-  .pager,
   pre .copy,
   .pf-backdrop {
     display: none;

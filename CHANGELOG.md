@@ -10,6 +10,8 @@
 - **`bunko doc sample`** writes a sample document with every building block,
   in your style: a first look, or a preview while designing a style.
 - `bunko doc init --style`.
+- The house theme no longer ends each section with a "↑ contents" link; the
+  side contents is always in reach.
 
 ## 0.4.1
 
