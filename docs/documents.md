@@ -173,7 +173,8 @@ and when it was last updated. The house building blocks:
 
 ### Styles
 
-A style is a folder with two files:
+A style is a folder with two files. It needs only the tokens it changes: the
+house style's come first on every page, and the style's own override them.
 
 | File | Holds |
 |---|---|

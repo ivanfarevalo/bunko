@@ -668,6 +668,15 @@ class Styles(Case):
         _, _, err = self.run_doc("restyle", "--style", "nope", str(path), ok=False)
         self.assertIn("No style named 'nope'", err)
 
+    def test_a_style_needs_only_the_tokens_it_changes(self):
+        made, _, _ = self.run_doc("style", "new", "accent")
+        (pathlib.Path(made["created"]) / "style.css").write_text(":root { --accent: #d7282d; }\n")
+        page = themes.Theme("brief", config.Settings()).render(
+            {"title": "T", "sections": [{"title": "A", "body": "x"}]}, style="accent"
+        )
+        self.assertIn("--on-color: #ffffff", page)  # from house
+        self.assertLess(page.index("--paper: #f7f6f2"), page.index("--accent: #d7282d"))
+
     def test_system_fonts_load_no_font_link(self):
         self.init("--fonts", "system")
         result, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")

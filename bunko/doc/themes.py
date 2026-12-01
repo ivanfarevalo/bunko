@@ -174,12 +174,19 @@ class Theme:
         fonts = (
             self.own("fonts.html") if self.folder else None
         )  # an older user theme may carry its own
+        css = [
+            self.file("style.css").strip(),
+            "/* style: house */",
+            Style("house", self.settings).file("style.css").strip(),
+        ]
+        if (
+            look.name != "house"
+        ):  # a style sets only what it changes; house's tokens fill in the rest
+            css += [f"/* style: {look.name} */", look.file("style.css").strip()]
         return {
             "script": self.file("script.js").strip(),
             "fonts": (fonts or look.file("fonts.html")).strip() if web_fonts else "",
-            "style": self.file("style.css").strip()
-            + f"\n/* style: {look.name} */\n"
-            + look.file("style.css").strip(),
+            "style": "\n".join(css),
         }
 
     def head(self, style: str | None = None) -> str:
