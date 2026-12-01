@@ -21,7 +21,8 @@ from html import escape
 from ..storage import config_dir
 from .config import ConfigError, Settings, scope_file
 
-BUILT_IN = ("house", "brief")
+BUILT_IN = {"themes": ("house", "brief"), "styles": ("house",)}
+STYLE_FILES = ("style.css", "fonts.html")
 FILES = (
     "template.html",
     "section.html",
@@ -39,45 +40,68 @@ STACKED = (
 PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
-def _built_in(name: str, filename: str) -> str | None:
+def _built_in(name: str, filename: str, kind: str = "themes") -> str | None:
     try:
-        data = pkgutil.get_data("bunko.doc", f"themes/{name}/{filename}")
+        data = pkgutil.get_data("bunko.doc", f"{kind}/{name}/{filename}")
     except (OSError, KeyError):
         return None
     return data.decode("utf-8") if data is not None else None
 
 
-def search_dirs(settings: Settings) -> list:
-    """Theme folders, closest scope first, then the user's."""
-    return [os.path.join(folder, "themes") for folder in settings.scope_dirs] + [
-        os.path.join(config_dir(), "themes")
+def search_dirs(settings: Settings, kind: str = "themes") -> list:
+    """Theme (or style) folders, closest scope first, then the user's."""
+    return [os.path.join(folder, kind) for folder in settings.scope_dirs] + [
+        os.path.join(config_dir(), kind)
     ]
 
 
-def locate(name: str, settings: Settings) -> str | None:
-    """The folder of a user or project theme, or None for a built-in one."""
+def locate(name: str, settings: Settings, kind: str = "themes") -> str | None:
+    """The folder of a user or scope theme (or style), or None for a built-in one."""
+    noun = kind[:-1]
     if os.sep in name or name.startswith("."):
         path = os.path.abspath(os.path.expanduser(name))
         if os.path.isdir(path):
             return path
-        raise ConfigError(f"No theme folder at {path}")
-    for folder in search_dirs(settings):
+        raise ConfigError(f"No {noun} folder at {path}")
+    for folder in search_dirs(settings, kind):
         path = os.path.join(folder, name)
         if os.path.isdir(path):
             return path
-    if name in BUILT_IN:
+    if name in BUILT_IN[kind]:
         return None
-    raise ConfigError(f"No theme named {name!r}. Known themes: {', '.join(available(settings))}")
+    known = ", ".join(available(settings, kind))
+    raise ConfigError(f"No {noun} named {name!r}. Known {kind}: {known}")
 
 
-def available(settings: Settings) -> list:
-    names = set(BUILT_IN)
-    for folder in search_dirs(settings):
+def available(settings: Settings, kind: str = "themes") -> list:
+    names = set(BUILT_IN[kind])
+    for folder in search_dirs(settings, kind):
         if os.path.isdir(folder):
             names.update(
                 entry for entry in os.listdir(folder) if os.path.isdir(os.path.join(folder, entry))
             )
     return sorted(names)
+
+
+class Style:
+    """Colors and fonts: a style.css of tokens, and the fonts.html that loads its fonts. Any style works with any
+    theme. A style without a fonts.html uses the house style's."""
+
+    def __init__(self, name: str, settings: Settings):
+        self.name = name
+        self.folder = locate(name, settings, "styles")
+
+    def file(self, filename: str) -> str:
+        if self.folder:
+            path = os.path.join(self.folder, filename)
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as handle:
+                    return handle.read()
+        else:
+            text = _built_in(self.name, filename, "styles")
+            if text is not None:
+                return text
+        return (_built_in("house", filename, "styles") or "") if filename == "fonts.html" else ""
 
 
 class Theme:
@@ -113,8 +137,10 @@ class Theme:
             return own
         return parent.file(filename) if parent else ""
 
-    def render(self, spec: dict) -> str:
-        """A complete page from a spec: title, kicker, summary, sections, meta, provenance."""
+    def render(self, spec: dict, style: str | None = None) -> str:
+        """A complete page from a spec: title, kicker, summary, sections, meta, provenance. style: the colors and
+        fonts, by default the configured style."""
+        style = style or self.settings.data.get("style") or "house"
         used = set()
         contents, bodies = [], []
         for index, section in enumerate(spec.get("sections", []), 1):
@@ -133,28 +159,34 @@ class Theme:
             "title": escape(spec["title"]),
             "kicker": escape(spec.get("kicker", "")),
             "summary": spec.get("summary", ""),
-            "meta": meta_tags({**spec.get("meta", {}), "theme": self.name}),
-            **self.assets(),
+            "meta": meta_tags({**spec.get("meta", {}), "theme": self.name, "style": style}),
+            **self.assets(style),
             "contents": "\n".join(contents),
             "sections": "\n".join(bodies),
             "provenance": self.provenance(spec.get("provenance", {})),
         }
         return fill(self.file("template.html"), page)
 
-    def assets(self) -> dict:
-        """The script, font link, and stylesheet a page inlines."""
+    def assets(self, style: str | None = None) -> dict:
+        """The script, font link, and stylesheet a page inlines: the theme's, then the style's tokens after it."""
+        look = Style(style or self.settings.data.get("style") or "house", self.settings)
         web_fonts = self.settings.data.get("fonts", "web") == "web"
+        fonts = (
+            self.own("fonts.html") if self.folder else None
+        )  # an older user theme may carry its own
         return {
             "script": self.file("script.js").strip(),
-            "fonts": self.file("fonts.html").strip() if web_fonts else "",
-            "style": self.file("style.css").strip(),
+            "fonts": (fonts or look.file("fonts.html")).strip() if web_fonts else "",
+            "style": self.file("style.css").strip()
+            + f"\n/* style: {look.name} */\n"
+            + look.file("style.css").strip(),
         }
 
-    def head(self) -> str:
-        """The theme's block of a page's head: what restyle replaces."""
+    def head(self, style: str | None = None) -> str:
+        """The theme's block of a page's head, with its style: what restyle replaces."""
         found = THEME_BLOCK.search(self.file("template.html"))
         block = found.group(0) if found else HEAD_TEMPLATE
-        return fill(block, self.assets())
+        return fill(block, self.assets(style))
 
     def provenance(self, facts: dict) -> str:
         if not facts:
@@ -208,12 +240,21 @@ def unique(slug: str, used: set) -> str:
     return candidate
 
 
-def copy_theme(source: str, name: str, settings: Settings, scope: str | None = None) -> str:
-    """Start a new theme as a copy of an existing one, in a scope's themes folder, and return its folder."""
+def new_theme(
+    source: str, name: str, settings: Settings, scope: str | None = None, copy: bool = False
+) -> str:
+    """Start a theme in a scope's themes folder, and return its folder. By default it extends `source`: a
+    theme.json naming it, so the new theme keeps getting the source's improvements and changes only what it adds.
+    copy=True copies every file instead, for a theme that changes the page itself."""
     target = os.path.join(os.path.dirname(scope_file(scope)), "themes", name)
     if os.path.exists(target):
         raise ConfigError(f"A theme named {name!r} already exists at {target}")
     origin = Theme(source, settings)
+    if not copy:
+        os.makedirs(target)
+        with open(os.path.join(target, "theme.json"), "w", encoding="utf-8") as out:
+            out.write(json.dumps({"extends": source}) + "\n")
+        return target
     if origin.folder:
         shutil.copytree(origin.folder, target)  # also copies any extra assets
         return target
@@ -223,4 +264,17 @@ def copy_theme(source: str, name: str, settings: Settings, scope: str | None = N
         if text is not None:
             with open(os.path.join(target, filename), "w", encoding="utf-8") as out:
                 out.write(text)
+    return target
+
+
+def new_style(source: str, name: str, settings: Settings, scope: str | None = None) -> str:
+    """Start a style in a scope's styles folder as a copy of another, ready to edit, and return its folder."""
+    target = os.path.join(os.path.dirname(scope_file(scope)), "styles", name)
+    if os.path.exists(target):
+        raise ConfigError(f"A style named {name!r} already exists at {target}")
+    origin = Style(source, settings)
+    os.makedirs(target)
+    for filename in STYLE_FILES:
+        with open(os.path.join(target, filename), "w", encoding="utf-8") as out:
+            out.write(origin.file(filename))
     return target

@@ -120,11 +120,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="folder for documents' images and files, one subfolder each (default data)",
     )
 
-    theme = scoped("theme", help="list, copy, or choose themes")
+    theme = scoped("theme", help="list, start, or choose themes: a page's structure (house, brief)")
     theme.add_argument("action", choices=["list", "new", "use"])
     theme.add_argument("name", nargs="?")
     theme.add_argument(
-        "--from", dest="origin", default="house", help="theme to copy (default house)"
+        "--from", dest="origin", default="house", help="theme to start from (default house)"
+    )
+    theme.add_argument(
+        "--copy",
+        action="store_true",
+        help="copy every file of --from, to change the page itself; by default the new theme extends it",
+    )
+
+    style = scoped("style", help="list, start, or choose styles: colors and fonts, for any theme")
+    style.add_argument("action", choices=["list", "new", "use"])
+    style.add_argument("name", nargs="?")
+    style.add_argument(
+        "--from", dest="origin", default="house", help="style to copy (default house)"
     )
 
     new = sub.add_parser(
@@ -157,6 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
     restyle.add_argument("files", nargs="+")
     restyle.add_argument(
         "--dry-run", action="store_true", help="say which documents would change, without writing"
+    )
+    restyle.add_argument(
+        "--style", help="switch the documents to this style (default: the one each records)"
     )
     return parser
 
@@ -198,6 +213,8 @@ def _validate(values: dict, scope: str | None) -> None:
         settings.layout(values["layout"])
     if values.get("theme"):
         themes.locate(values["theme"], settings)
+    if values.get("style"):
+        themes.locate(values["style"], settings, "styles")
     if values.get("fonts") and values["fonts"] not in config.FONTS:
         raise ConfigError(f"fonts is one of: {', '.join(config.FONTS)}")
 
@@ -331,12 +348,36 @@ def cmd_theme(args) -> None:
     if not args.name:
         raise ConfigError(f"theme {args.action} needs a name")
     if args.action == "new":
-        folder = themes.copy_theme(args.origin, args.name, settings, args.scope)
-        emit({"created": folder, "files": sorted(os.listdir(folder))})
+        themes.locate(args.origin, settings)
+        folder = themes.new_theme(args.origin, args.name, settings, args.scope, copy=args.copy)
+        emit(
+            {
+                "created": folder,
+                "extends": None if args.copy else args.origin,
+                "files": sorted(os.listdir(folder)),
+            }
+        )
         return
     themes.locate(args.name, settings)
     path = config.update(lambda data: data.__setitem__("theme", args.name), args.scope)
     emit({"saved": path, "theme": args.name})
+
+
+def cmd_style(args) -> None:
+    settings = Settings(config.scope_folder(args.scope))
+    if args.action == "list":
+        emit({"current": settings.data["style"], "styles": themes.available(settings, "styles")})
+        return
+    if not args.name:
+        raise ConfigError(f"style {args.action} needs a name")
+    if args.action == "new":
+        themes.locate(args.origin, settings, "styles")
+        folder = themes.new_style(args.origin, args.name, settings, args.scope)
+        emit({"created": folder, "files": sorted(os.listdir(folder))})
+        return
+    themes.locate(args.name, settings, "styles")
+    path = config.update(lambda data: data.__setitem__("style", args.name), args.scope)
+    emit({"saved": path, "style": args.name})
 
 
 def _at_root() -> Settings:
@@ -423,7 +464,9 @@ def cmd_restyle(args) -> None:
         if not os.path.isfile(path):
             raise ConfigError(f"No such file: {path}")
         settings = Settings(os.path.dirname(os.path.abspath(path)))
-        results.append(workspace.restyle(settings, path, write=not args.dry_run))
+        if args.style:
+            themes.locate(args.style, settings, "styles")
+        results.append(workspace.restyle(settings, path, write=not args.dry_run, style=args.style))
     emit({"documents": results, "written": not args.dry_run})
 
 
@@ -433,6 +476,7 @@ COMMANDS = {
     "kind": cmd_kind,
     "layout": cmd_layout,
     "theme": cmd_theme,
+    "style": cmd_style,
     "new": cmd_new,
     "list": cmd_list,
     "render": cmd_render,

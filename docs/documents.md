@@ -63,7 +63,8 @@ comes from. A folder's `.bunko/themes/` holds themes for the documents under it.
 |---|---|---|
 | `root` | `~/reports` | Where new workspaces are created. In a project file, a relative path is relative to the project. |
 | `layout` | `simple` | How new workspaces are laid out |
-| `theme` | `house` | How documents look |
+| `theme` | `house` | The page's structure (see [Styles and themes](#styles-and-themes)) |
+| `style` | `house` | Colors and fonts |
 | `fonts` | `web` | `web` loads the theme's fonts from Google Fonts; `system` uses only fonts already on the reader's computer |
 | `guidelines` | well organized, visual, interactive where it helps | Guidelines for every document, ahead of the layout's and the kind's |
 | `kinds` | six, see below | Types of document, merged by name across the levels |
@@ -143,18 +144,24 @@ bunko doc layout add mine --from experiment --data report/assets --guidelines "�
 bunko doc layout use mine
 ```
 
-## Themes
+## Styles and themes
 
-| Theme | Look |
-|---|---|
-| **house** | A side table of contents and room for long reports. The default. |
-| **brief** | One column, no side contents, a compact header. One printed page for short reports. |
+How a document looks is two separate choices:
 
-Both have light and dark modes, with a switch on the page that stays in step
-with Bunko's own switch when the document is open in Bunko, and print cleanly
-with Print → Save as PDF. Under the title, a byline shows the document's status
-(**Draft** or **Final**, from `<meta name="bunko:status">`) and when it was
-last updated. The house building blocks:
+| | **Style** | **Theme** |
+|---|---|---|
+| What | Colors and fonts | The page's structure and behavior |
+| Built in | `house` | `house` (side contents, for long documents) and `brief` (one column, for short ones) |
+| Usually set | Per scope, such as a team's or a client's folder | Per kind: status uses brief, the rest house |
+
+Any style works with any theme. A folder's style colors every kind of document
+under it, whichever theme the kind uses.
+
+Both themes have light and dark modes, with a switch on the page that stays in
+step with Bunko's own switch when the document is open in Bunko, and print
+cleanly with Print → Save as PDF. Under the title, a byline shows the
+document's status (**Draft** or **Final**, from `<meta name="bunko:status">`)
+and when it was last updated. The house building blocks:
 
 | Block | Use |
 |---|---|
@@ -164,7 +171,22 @@ last updated. The house building blocks:
 | `figure.player` | An embedded player, with the same frame |
 | `pre` | Code blocks, with a copy button |
 
-The semantic colors are `--good`, `--info`, `--warn`, `--bad`, and `--neutral`.
+### Styles
+
+A style is a folder with two files:
+
+| File | Holds |
+|---|---|
+| `style.css` | Color and font tokens on `:root`: `--paper`, `--card`, `--ink`, `--muted`, `--line`, `--accent`, `--accent-soft`, `--warm`, `--on-color`, the semantic `--good`, `--info`, `--warn`, `--bad`, `--neutral`, and the fonts `--display`, `--body`, `--mono`. Dark values go under `@media screen and (prefers-color-scheme: dark)` and `@media screen { :root[data-theme="dark"] }`, so printing keeps the light ones. |
+| `fonts.html` | The link that loads the fonts. Left out when `fonts` is `system`. |
+
+```bash
+bunko doc style new client --scope ~/work/client     # a copy of house's tokens, to edit
+bunko doc style use client --scope ~/work/client
+bunko doc restyle --style client report/*.html      # switch existing documents; their content stays
+```
+
+### Themes
 
 A theme is a folder of plain files:
 
@@ -172,22 +194,24 @@ A theme is a folder of plain files:
 |---|---|
 | `template.html` | The page, with `{{title}}`, `{{kicker}}`, `{{summary}}`, `{{contents}}`, `{{sections}}`, `{{provenance}}`, `{{meta}}`, `{{style}}`, `{{script}}`, and `{{fonts}}` |
 | `section.html`, `contents-item.html`, `provenance.html` | The repeated pieces |
-| `style.css`, `script.js` | Inlined into each document |
-| `fonts.html` | The web-font link, left out when `fonts` is `system` |
-| `theme.json` | Optional. `{"extends": "house"}` adds this theme's `style.css` and `script.js` to house's, instead of replacing them. That's how brief works. |
+| `style.css`, `script.js` | Inlined into each document. A theme's CSS uses the style's tokens rather than colors of its own. |
+| `theme.json` | `{"extends": "house"}`: this theme adds to house's `style.css` and `script.js` and uses house's files for anything it leaves out. That's how brief works. |
 
-A theme can leave out any file and use house's instead.
+`theme new` starts a theme that **extends** its source, so it keeps getting the
+source's improvements and holds only what you add. `--copy` copies every file
+instead, for a theme that changes the page itself.
 
 ```bash
-bunko doc theme new mine --from house    # copy into ~/.config/bunko/themes/mine
-bunko doc theme use mine
-bunko doc theme new client --from house --scope ~/work/client   # a theme for one folder's documents
+bunko doc theme new wide --from house                  # extends house; add a style.css with your changes
+bunko doc theme new mine --from house --copy           # a full copy, to rework the page
+bunko doc theme use wide --scope ~/work/client
 ```
 
-Themes are found in the closest scope's `.bunko/themes/` first, then further
-out, then `~/.config/bunko/themes/`, then the built-in ones.
+Styles and themes are found in the closest scope's `.bunko/styles/` or
+`.bunko/themes/` first, then further out, then `~/.config/bunko/`, then the
+built-in ones.
 
-Each document carries its own copy of its theme, between
+Each document carries its own copy of its theme and style, between
 `<!-- bunko:theme -->` markers, so it opens anywhere. When a theme improves,
 `bunko doc restyle FILE…` replaces that copy with the current one and
 leaves the content alone. Put any styles a single document needs in a `<style>`
@@ -204,12 +228,13 @@ Every command prints JSON.
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |
 | `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts |
-| `bunko doc theme list\|new\|use` | Manage themes |
+| `bunko doc style list\|new\|use` | Manage styles: colors and fonts |
+| `bunko doc theme list\|new\|use` | Manage themes: the page's structure |
 | `bunko doc new KIND "Title" [--workspace W]` | Find or create the workspace and document, never overwriting one. Prints the paths, the guidelines and audience, the document's data folder, and the Bunko link. |
 | `bunko doc list [WORKSPACE]` | The documents in a workspace, newest first |
 | `bunko doc check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
 | `bunko doc render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
-| `bunko doc restyle [--dry-run] FILE…` | Update documents to the current version of their theme, keeping their content |
+| `bunko doc restyle [--dry-run] [--style S] FILE…` | Update documents to the current version of their theme and style, or switch their style, keeping their content |
 
 Every document carries `<meta name="bunko:…">` tags (kind, theme, workspace,
 status, created, updated), which `list` and the byline read. It also has a collapsed

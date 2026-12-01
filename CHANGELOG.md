@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Styles: colors and fonts, apart from themes.** A style (`bunko doc style
+  new|use|list`) sets the color and font tokens; a theme sets the page's
+  structure. Any style works with any theme, so one style per folder colors
+  every kind of document, house or brief. `restyle --style NAME` switches
+  existing documents without touching their content. House's colors moved
+  into the built-in house style; documents look the same.
+- `bunko doc theme new` makes a theme that extends its source, so it keeps
+  getting improvements; `--copy` copies every file as before.
+- Printing uses the style's light colors, and dark colors apply only on
+  screen.
+
 ## 0.4.0
 
 A companion for AI agents: links to any file, and HTML documents written your

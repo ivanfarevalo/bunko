@@ -22,13 +22,14 @@ DEFAULTS = {
     "root": "~/reports",
     "layout": "simple",
     "theme": "house",
+    "style": "house",
     "fonts": "web",
     "guidelines": defaults.GUIDELINES,
     "kinds": defaults.KINDS,
     "layouts": defaults.LAYOUTS,
 }
 
-SCALARS = ("root", "layout", "theme", "fonts", "guidelines")
+SCALARS = ("root", "layout", "theme", "style", "fonts", "guidelines")
 FONTS = ("web", "system")
 
 

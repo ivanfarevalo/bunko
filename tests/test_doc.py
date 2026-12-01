@@ -503,7 +503,7 @@ class Rendering(Case):
         page = brief.render(self.spec())
         self.assertNotIn('class="toc"', page)
         self.assertIn('<details class="provenance">', page)
-        copied, _, _ = self.run_doc("theme", "new", "short", "--from", "brief")
+        copied, _, _ = self.run_doc("theme", "new", "short", "--from", "brief", "--copy")
         self.assertIn("theme.json", copied["files"])
         self.assertNotIn(
             "provenance.html", copied["files"]
@@ -577,8 +577,19 @@ class Rendering(Case):
         self.assertEqual(meta["created"], "2020-01-01")
         self.assertEqual(meta["updated"], workspace.today().isoformat())
 
+    def test_a_new_theme_extends_its_source_unless_copied(self):
+        made, _, _ = self.run_doc("theme", "new", "wide")
+        self.assertEqual((made["extends"], made["files"]), ("house", ["theme.json"]))
+        folder = pathlib.Path(made["created"])
+        (folder / "style.css").write_text("main{max-width:1400px}")
+        page = themes.Theme("wide", config.Settings()).render(self.spec())
+        self.assertIn("main{max-width:1400px}", page)
+        self.assertIn("figure.frame", page)  # house's own styles stay
+        _, _, err = self.run_doc("theme", "new", "other", "--from", "nope", ok=False)
+        self.assertIn("No theme named 'nope'", err)
+
     def test_user_theme_overrides_files_and_falls_back(self):
-        self.run_doc("theme", "new", "mine")
+        self.run_doc("theme", "new", "mine", "--copy")
         folder = self.dir / "config" / "bunko" / "themes" / "mine"
         self.assertNotIn("theme.json", os.listdir(folder))
         (folder / "style.css").write_text("body{color:red}")
@@ -590,6 +601,77 @@ class Rendering(Case):
         self.assertEqual(listed["themes"], ["brief", "house", "mine"])
         _, _code, err = self.run_doc("theme", "new", "mine", ok=False)
         self.assertIn("already exists", err)
+
+
+class Styles(Case):
+    """Colors and fonts, chosen apart from the page's structure."""
+
+    def test_house_colors_live_in_the_house_style(self):
+        settings = config.Settings()
+        theme_css = themes.Theme("house", settings).file("style.css")
+        self.assertNotIn("--accent:", theme_css)  # the theme only uses the tokens
+        spec = {"title": "T", "sections": [{"title": "A", "body": "<p>x</p>"}]}
+        page = themes.Theme("house", settings).render(spec)
+        self.assertIn("--paper: #f7f6f2", page)
+        self.assertIn("/* style: house */", page)
+        self.assertIn('<meta name="bunko:style" content="house">', page)
+        self.assertIn("fonts.googleapis.com", page)
+
+    def test_dark_colors_are_for_screens_so_print_keeps_the_style(self):
+        css = themes.Style("house", config.Settings()).file("style.css")
+        self.assertIn("@media screen and (prefers-color-scheme: dark)", css)
+        self.assertNotIn("\n@media (prefers-color-scheme: dark)", css)
+        self.assertNotIn("--accent:", themes.Theme("house", config.Settings()).file("style.css"))
+
+    def test_one_style_for_every_theme_in_a_scope(self):
+        self.init()
+        team = self.dir / "team"
+        team.mkdir()
+        made, _, _ = self.run_doc("style", "new", "team", "--scope", str(team))
+        self.assertEqual(made["files"], ["fonts.html", "style.css"])
+        css = pathlib.Path(made["created"]) / "style.css"
+        css.write_text(css.read_text().replace("--accent: #0f6e73", "--accent: #d7282d"))
+        self.run_doc("style", "use", "team", "--scope", str(team))
+        self.run_doc("config", "set", "root", str(team / "docs"), "--scope", str(team))
+        os.chdir(team)
+        long, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
+        short, _, _ = self.run_doc("new", "status", "Week", "--workspace", "w")
+        for result, theme in ((long, "house"), (short, "brief")):
+            page = pathlib.Path(result["document"]).read_text()
+            self.assertEqual(result["theme"], theme)
+            self.assertIn("--accent: #d7282d", page)
+            self.assertIn('<meta name="bunko:style" content="team">', page)
+        listed, _, _ = self.run_doc("style", "list")
+        self.assertEqual((listed["current"], listed["styles"]), ("team", ["house", "team"]))
+
+    def test_restyle_switches_a_documents_style_and_keeps_its_content(self):
+        self.init()
+        result, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
+        path = pathlib.Path(result["document"])
+        path.write_text(path.read_text().replace("To write.", "Kept."))
+        made, _, _ = self.run_doc("style", "new", "plum")
+        css = pathlib.Path(made["created"]) / "style.css"
+        css.write_text(css.read_text().replace("--accent: #0f6e73", "--accent: #6b2d5c"))
+        done, _, _ = self.run_doc("restyle", "--style", "plum", str(path))
+        self.assertEqual(
+            (done["documents"][0]["style"], done["documents"][0]["changed"]), ("plum", True)
+        )
+        page = path.read_text()
+        self.assertIn("--accent: #6b2d5c", page)
+        self.assertIn('<meta name="bunko:style" content="plum">', page)
+        self.assertEqual(page.count('name="bunko:style"'), 1)
+        self.assertIn("Kept.", page)
+        again, _, _ = self.run_doc("restyle", str(path))  # keeps the style it now records
+        self.assertEqual(
+            (again["documents"][0]["style"], again["documents"][0]["changed"]), ("plum", False)
+        )
+        _, _, err = self.run_doc("restyle", "--style", "nope", str(path), ok=False)
+        self.assertIn("No style named 'nope'", err)
+
+    def test_system_fonts_load_no_font_link(self):
+        self.init("--fonts", "system")
+        result, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
+        self.assertNotIn("fonts.googleapis.com", pathlib.Path(result["document"]).read_text())
 
 
 class Checks(Case):

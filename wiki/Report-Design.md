@@ -252,3 +252,17 @@ the agent handles that when the change is made, by showing what would be
 replaced. Settings are found from the report's folder, not the working
 folder, and `config show --at` names the source of each one. The `/report`
 skill asks where each change applies, defaulting to the folder Bunko serves.
+
+## Styles apart from themes (2026-11-30)
+
+Colors and fonts are a **style**; the page's structure is a **theme**. They
+were one thing, so giving a folder its own colors meant a matching copy of
+every theme (a Resideo house and a Resideo brief), and every color change
+twice. Now a style is chosen where you are (a scope setting) and a theme by the
+kind of document, and any style works with any theme. Themes use only the
+style's tokens; the house colors moved into the built-in house style, and
+light and dark pages render pixel for pixel as before. Dark colors apply only
+on screen, so print always uses the style's light colors. `theme new` extends
+its source by default, so a custom theme keeps getting house's improvements.
+"Layout" was not used for the page's structure, because it already means a
+workspace's folders.

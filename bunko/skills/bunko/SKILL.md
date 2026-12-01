@@ -51,6 +51,17 @@ Run `bunko doc config show`.
     keep.
   - Afterwards, tell the user the file it was saved in.
 
+- **Look: a style and a theme.** Colors and fonts are a **style**
+  (`bunko doc style new|use`); the page's structure (side contents or one
+  column) is a **theme**, usually chosen by the kind. When the user wants
+  different colors or fonts, change the style, never the theme: make one with
+  `bunko doc style new NAME --scope …`, edit only the tokens in its
+  `style.css` (keep dark values under `@media screen`, so print stays light)
+  and its `fonts.html`, select it with `bunko doc style use NAME --scope …`,
+  and offer to switch existing documents with
+  `bunko doc restyle --style NAME FILE…`. Make a theme only for a different
+  page structure; `bunko doc theme new` extends its source by default.
+
 ## 2. Kind
 
 Run `bunko doc kind list` and pick the kind whose description fits the
@@ -104,7 +115,7 @@ offer to save that as a named layout:
   gets expand and open-in-tab buttons automatically. Use interactivity only
   where exploring the data helps the reader, and ask when you're unsure.
 - Never edit inside the `<!-- bunko:theme -->` block: `bunko doc restyle`
-  replaces it when the theme improves. If a document needs styles of its own,
+  replaces it when the theme or style improves. If a document needs styles of its own,
   add a separate `<style>` after the block.
 - Use the theme's building blocks, defined in its stylesheet. In the house
   theme:

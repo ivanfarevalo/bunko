@@ -1,63 +1,13 @@
-/* Bunko house theme. Colors are tokens on :root, redefined for dark mode. Semantic colors: --good, --info, --warn,
-   --bad, --neutral; the older names (--fg-c, --bg-c, --fade-c, --abs-c, --notify) are aliases for them. */
-:root {
-  --paper: #f7f6f2;
-  --card: #ffffff;
-  --ink: #1f2a2e;
-  --muted: #66727a;
-  --line: #dcdcd4;
-  --accent: #0f6e73;
-  --accent-soft: #e2efee;
-  --good: #2e9e57;
-  --info: #3a6fb0;
-  --warn: #d08a1e;
-  --neutral: #9aa3a8;
-  --bad: #c2412d;
-  --warm: #ece9df;
-  --display: "Literata", Georgia, serif;
-  --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
-}
+/* Bunko house theme: the page's structure and behavior. Colors and fonts come from the style (see
+   styles/house/style.css): --paper, --card, --ink, --muted, --line, --accent, --accent-soft, --warm, --on-color,
+   the semantic --good, --info, --warn, --bad, --neutral, and the fonts --display, --body, --mono. The older
+   names below (--fg-c, --bg-c, --fade-c, --abs-c, --notify) are aliases for the semantic colors. */
 :root {
   --fg-c: var(--good);
   --bg-c: var(--info);
   --fade-c: var(--warn);
   --abs-c: var(--neutral);
   --notify: var(--bad);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #15191b;
-    --card: #1c2124;
-    --ink: #e6e8e6;
-    --muted: #9aa5ab;
-    --line: #30373b;
-    --accent: #5fc0c4;
-    --accent-soft: #1d3335;
-    --good: #4cc27a;
-    --info: #6b9fe0;
-    --warn: #e3a64a;
-    --neutral: #7d878c;
-    --bad: #f07a64;
-    --warm: #23292c;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --paper: #15191b;
-  --card: #1c2124;
-  --ink: #e6e8e6;
-  --muted: #9aa5ab;
-  --line: #30373b;
-  --accent: #5fc0c4;
-  --accent-soft: #1d3335;
-  --good: #4cc27a;
-  --info: #6b9fe0;
-  --warn: #e3a64a;
-  --neutral: #7d878c;
-  --bad: #f07a64;
-  --warm: #23292c;
-  color-scheme: dark;
 }
 body {
   margin: 0;
@@ -243,7 +193,7 @@ svg.shot {
 }
 svg text.lbl {
   font: 600 10.5px var(--mono);
-  fill: #fff;
+  fill: var(--on-color);
   text-anchor: start;
 }
 svg.chart,
@@ -268,7 +218,7 @@ svg text.sub {
   font-size: 11.5px;
 }
 svg text.on {
-  fill: #fff;
+  fill: var(--on-color);
   opacity: 0.9;
 }
 svg text.h {
@@ -305,7 +255,7 @@ svg .stage.out rect {
   stroke: var(--notify);
 }
 svg .stage.out text {
-  fill: #fff;
+  fill: var(--on-color);
   font-weight: 600;
 }
 svg .panel {
@@ -325,7 +275,7 @@ svg .res-fg + text,
 svg .res-bg + text,
 svg .res-fade + text,
 svg .res-fade + text + text {
-  fill: #fff;
+  fill: var(--on-color);
   font-weight: 600;
 }
 svg .st-fg {
@@ -343,7 +293,7 @@ svg .st-abs {
 svg circle + text,
 svg circle + text + text,
 svg circle + text + text + text {
-  fill: #fff;
+  fill: var(--on-color);
 }
 svg polyline {
   fill: none;
@@ -849,21 +799,9 @@ table.data th[aria-sort="descending"]::after {
 
 /* Print, and Save as PDF: one clean column, light colors, nothing interactive. */
 @media print {
-  :root,
-  :root[data-theme="dark"] {
+  :root {
     --paper: #fff;
     --card: #fff;
-    --ink: #1f2a2e;
-    --muted: #55606a;
-    --line: #d6d6d0;
-    --accent: #0f6e73;
-    --accent-soft: #eef5f4;
-    --good: #2e9e57;
-    --info: #3a6fb0;
-    --warn: #d08a1e;
-    --neutral: #9aa3a8;
-    --bad: #c2412d;
-    --warm: #ece9df;
     color-scheme: light;
   }
   body {

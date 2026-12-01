@@ -1,0 +1,57 @@
+/* The house style: Bunko's colors and fonts, as tokens every theme uses. A style sets these and nothing else.
+   Light values on :root; dark ones only on screen, so printing always uses the light colors. */
+:root {
+  --paper: #f7f6f2;
+  --card: #ffffff;
+  --ink: #1f2a2e;
+  --muted: #66727a;
+  --line: #dcdcd4;
+  --accent: #0f6e73;
+  --accent-soft: #e2efee;
+  --good: #2e9e57;
+  --info: #3a6fb0;
+  --warn: #d08a1e;
+  --neutral: #9aa3a8;
+  --bad: #c2412d;
+  --warm: #ece9df;
+  --on-color: #ffffff; /* text drawn on colored marks */
+  --display: "Literata", Georgia, serif;
+  --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #15191b;
+    --card: #1c2124;
+    --ink: #e6e8e6;
+    --muted: #9aa5ab;
+    --line: #30373b;
+    --accent: #5fc0c4;
+    --accent-soft: #1d3335;
+    --good: #4cc27a;
+    --info: #6b9fe0;
+    --warn: #e3a64a;
+    --neutral: #7d878c;
+    --bad: #f07a64;
+    --warm: #23292c;
+    color-scheme: dark;
+  }
+}
+@media screen {
+  :root[data-theme="dark"] {
+    --paper: #15191b;
+    --card: #1c2124;
+    --ink: #e6e8e6;
+    --muted: #9aa5ab;
+    --line: #30373b;
+    --accent: #5fc0c4;
+    --accent-soft: #1d3335;
+    --good: #4cc27a;
+    --info: #6b9fe0;
+    --warn: #e3a64a;
+    --neutral: #7d878c;
+    --bad: #f07a64;
+    --warm: #23292c;
+    color-scheme: dark;
+  }
+}
