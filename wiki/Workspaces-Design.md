@@ -1,7 +1,7 @@
 # Design: one server, many workspaces
 
-Status: **agreed 2026-12-02** (Ivan's answers are under "Decisions" at the end). **Phase 1 built** on the
-branch `workspaces-phase1`.
+Status: **agreed 2026-12-02** (Ivan's answers are under "Decisions" at the end). **Phase 1 merged; phase 2 built**
+on the branch `workspaces-phase2`.
 
 ## The problem
 

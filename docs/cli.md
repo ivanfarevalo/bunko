@@ -2,6 +2,9 @@
 
 ```
 bunko [PORT] [FOLDER ...] [options]
+bunko up [options]
+bunko remove WORKSPACE
+bunko workspaces
 bunko service install|uninstall|status|logs|restart|list ...
 bunko token [--new] [--port N]
 ```
@@ -19,12 +22,39 @@ with several, the sidebar and breadcrumbs start above them. Links from before
 workspaces still work: a path without a workspace name opens in the first
 folder.
 
+**One server, many folders.** `bunko` serves the folder you're in (or the
+folders you name) and saves it as a workspace:
+
+- if your server isn't running, that command starts it, in the foreground,
+  with every saved workspace;
+- if it is running, the folder is added to it, the command prints its link,
+  and returns.
+
+So `bunko` in any folder, from any terminal, adds it to the same server.
+`bunko up` starts the server with the saved workspaces and adds nothing (for
+tmux or a service); `bunko remove NAME` stops serving one (nothing on disk
+changes); `bunko workspaces` lists them. `--temp` serves a folder only until the
+server stops, for a quick look that leaves nothing saved.
+
+The saved list is `~/.config/bunko/workspaces.json`, readable only by you. A
+running server watches it, which is how `bunko FOLDER` reaches it: only you can
+add folders to your server, and never through its web page.
+
+**Several servers.** Access control is per server, so personal notes on
+`localhost` and team folders on the tailnet are two servers: `--server team`
+(or `BUNKO_SERVER=team`) names one, with its own port and saved list
+(`~/.config/bunko/servers/team.json`). Without a name it's your default server.
+Each person on a machine has their own servers.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `-p, --port N` | 8000 | Port. Without one, Bunko uses 8000 or the next free port. With one, it fails if the port is taken. |
 | `-d, --directory DIR` | current folder | A folder to serve, as a workspace. Repeat for more; folders named without `-d` come first. |
 | `-b, --bind ADDR` | `127.0.0.1` | Address to listen on. The default keeps it to this machine; a Tailscale IP limits it to the tailnet; `0.0.0.0` opens it to every network. |
 | `--hidden` | off | Also list and serve dotfiles |
+| `--temp` | off | Serve the folders only until the server stops, without saving them |
+| `--name NAME` | from the folder | The workspace's name, for one folder |
+| `--server NAME` | your default server | A named server, with its own port and workspaces |
 | `--public-url URL` | worked out | The address people use to reach this server, for [`bunko link`](#bunko-link). Set it behind a reverse proxy, or when the guess is wrong. |
 | `--no-thumbnails` | off | Don't run ffmpeg for gallery thumbnails |
 | `--cache-dir DIR` | `~/.cache/bunko` | Where thumbnails are cached |
@@ -91,14 +121,16 @@ See [deployment.md](deployment.md#as-a-systemd-user-service).
 | `bunko service restart --name NAME` | Restart, for example after upgrading |
 | `bunko service uninstall --name NAME` | Stop, disable, and remove the unit |
 
-`--name` defaults to `default`.
+`--name` defaults to `default`. Each service is its own server, named after it,
+so two services never add their folders to one another.
 
 ## Environment
 
 | Variable | Effect |
 |---|---|
 | `BUNKO_TOKEN` | Use this token instead of the token file |
-| `XDG_CONFIG_HOME` | Base for `bunko/token`, `bunko/state/`, and systemd user units (default `~/.config`) |
+| `BUNKO_SERVER` | The server commands are about, when `--server` isn't given |
+| `XDG_CONFIG_HOME` | Base for `bunko/token`, `bunko/state/`, `bunko/workspaces.json`, `bunko/servers/`, and systemd user units (default `~/.config`) |
 | `XDG_CACHE_HOME` | Base for `bunko/thumbs` (default `~/.cache`) |
 | `XDG_RUNTIME_DIR` | Base for `bunko/servers/`, the records `bunko link` reads (default `~/.cache/bunko/run`) |
 

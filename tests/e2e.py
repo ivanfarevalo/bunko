@@ -1262,8 +1262,10 @@ with sync_playwright() as p:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             free = probe.getsockname()[1]
+        # Its own server: a plain `bunko` would add the folder to the one already running.
+        own = ["--server", f"e2e-{free}"]
         proc = subprocess.Popen(
-            [sys.executable, "-m", "bunko", str(free), str(demo), "-b", "127.0.0.1", *flags],
+            [sys.executable, "-m", "bunko", str(free), str(demo), "-b", "127.0.0.1", *own, *flags],
             cwd=repo,
             stdout=subprocess.DEVNULL,
             env=ENV,
