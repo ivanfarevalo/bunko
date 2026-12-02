@@ -1,7 +1,6 @@
 # Design: one server, many workspaces
 
-Status: **proposed 2026-12-02, for review.** Nothing here is built yet. Decisions
-marked **(decide)** need an answer before building.
+Status: **agreed 2026-12-02** (Ivan's answers are under "Decisions" at the end). Nothing is built yet.
 
 ## The problem
 
@@ -33,18 +32,20 @@ folders inside workspaces where documents go.
 ### Commands
 
 ```bash
-bunko                         # start the server with your saved workspaces (or the current folder, the first time)
-bunko ~/notes                 # serve just this folder, for this run, as today
-bunko add ~/Resideo           # add a workspace to the running server (and to the saved list)
-bunko add ~/code/app --name app
+bunko                         # serve this folder: start the server if it isn't up, and add the folder as a workspace
+bunko ~/Resideo               # the same, for that folder
+bunko ~/code/app --name app   # choose the workspace's name
+bunko up                      # start the server with the saved workspaces, adding nothing (for tmux, services)
 bunko remove app              # stop serving it; nothing on disk changes
 bunko workspaces              # what's served, by name and folder
 ```
 
-`bunko PATH` keeps the `http.server` habit: serve this one folder now, saving
-nothing. `bunko` with no folder starts the saved workspaces. **(decide)** Should
-`bunko PATH` instead add PATH to the saved list? Recommendation: no; saving is
-what `add` is for, so a quick look never changes your setup.
+`bunko` and `bunko PATH` behave the same: if no server is running, that command
+becomes the server (in the foreground, as today) with the folder as a
+workspace; if one is running, the folder is added to it, the command prints
+the link, and returns. Workspaces added this way are saved, so `bunko up`
+brings them all back. Hiding one in the web page, or `bunko remove`, takes it
+out again.
 
 ### The sidebar
 
@@ -70,10 +71,12 @@ Every path gets its workspace name as the first segment:
 | `/#/experiments/x/report.html` (app) | `/#/resideo/experiments/x/report.html` |
 | `/experiments/x/report.html` (raw file) | `/resideo/experiments/x/report.html` |
 
-**(decide)** Prefix always, or only once a second workspace is added?
-Recommendation: **always**. Prefixing only with two or more workspaces would
-change every URL the day a second one is added, breaking links people already
-shared.
+Always prefixed, from the first workspace: prefixing only once a second one is
+added would change every URL that day, breaking links people already shared.
+The prefix is the workspace's short **name**, not its absolute path: a path in
+the URL would show the disk's layout (`/home/you/…`) to everyone with a link,
+make URLs long, and break when a folder moves or the link is opened from
+another machine.
 
 **Old links keep working.** A URL whose first segment isn't a workspace name is
 read as a path in the **first** workspace (the one the server started with) and
@@ -102,21 +105,27 @@ it and picks up changes within a couple of seconds. Only your user can write
 that file, so there's no network control channel to secure.
 
 **Removing from the web page** only hides a workspace, which is safe, but it's
-still a change, so: **(decide)**
-- recommendation: allowed when the server is local-only (`127.0.0.1`, no
-  access control) or when the signed-in user is the server's owner (a new
-  `--owner LOGIN`, defaulting to the first `--allow-user`); otherwise the
-  command line only.
+still a change, so it's allowed when the server is local-only (`127.0.0.1`, no
+access control) or when the signed-in user is the server's owner (a new
+`--owner LOGIN`, defaulting to the first `--allow-user`); otherwise only from
+the command line.
 
 ## Several servers still make sense
 
 Access control is per server: everything one server serves shares its access
 mode. Personal notes on `localhost` and team material on the tailnet behind
-`--allow-user` are two servers, each with its own workspaces. Saved lists are
-per server: `bunko --server team` uses `~/.config/bunko/servers/team.json`; the
-default server needs no name. **(decide)** Is that split acceptable, or should
-access be per workspace? Recommendation: per server; per-workspace access is
-much more code and easy to get wrong.
+`--allow-user` are two servers, each with its own port and workspaces.
+
+- **Naming a server.** `bunko --server team …` (or `BUNKO_SERVER=team`) picks a
+  server; its saved list is `~/.config/bunko/servers/team.json`. Without a
+  name, it's your default server. Everything downstream (`bunko link`,
+  `/bunko`, `bunko remove`) uses the server that serves the path, or the one
+  named, or your default.
+- **Several people on one machine** each get their own servers without doing
+  anything: saved lists live in each person's home, the running-server records
+  in each person's runtime folder, and a busy port moves to the next free one.
+  A shared server is simply one person's server that others can read; only its
+  owner can add to it.
 
 ## What changes inside
 
@@ -146,10 +155,12 @@ Each phase ships on its own and keeps old links working.
 4. **Finishing.** Removing from the web page (with the owner rule), `/bunko`
    offering to add a new project, and the docs.
 
-## Open questions, in one place
+## Decisions (2026-12-02)
 
-1. `bunko PATH`: serve for this run only (recommended), or also save?
-2. URL prefix: always (recommended), or only with two or more workspaces?
-3. Removing from the web page: the owner rule above (recommended), or the
-   command line only?
-4. Access per server (recommended), or per workspace?
+1. `bunko` and `bunko PATH` start the server if needed and add the folder as a
+   saved workspace; `bunko up` starts the saved ones without adding.
+2. URLs are prefixed with the workspace name, always.
+3. Removing from the web page: on a local-only server, or by the server's
+   owner.
+4. Access control is per server; several named servers, and one per person,
+   are supported.
