@@ -1343,6 +1343,19 @@ with sync_playwright() as p:
     tab.goto(url + "/#/e2e-notes/plans/week.md")
     tab.wait_for_selector(".md h1")
     snap(tab, "28-two-workspaces")
+    row = tab.locator("#tree .row[data-path='e2e-notes']")
+    row.hover()
+    stop = row.locator(".row-x")
+    stop.click()
+    check("stopping a workspace asks first", stop.inner_text() == "Stop serving?")
+    stop.click()
+    tab.wait_for_selector("#tree .row[data-path='e2e-notes']", state="detached")
+    tab.wait_for_selector("#tree .row")
+    check(
+        "and then it's gone from the page",
+        tab.locator("#tree .row[data-path='e2e-notes']").count() == 0
+        and (notes / "plans" / "week.md").exists(),
+    )
     two.close()
     proc.terminate()
 

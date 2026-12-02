@@ -25,7 +25,9 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-class RunningServer(unittest.TestCase):
+class Servers(unittest.TestCase):
+    """Starts servers with their own config and runtime folders, and talks to them."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = pathlib.Path(os.path.realpath(self.tmp.name))
@@ -74,6 +76,8 @@ class RunningServer(unittest.TestCase):
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/__bunko/api/config", timeout=1)
                 return proc, port
+            except urllib.error.HTTPError:
+                return proc, port  # up, and asking who's there
             except (urllib.error.URLError, ConnectionError):
                 time.sleep(0.05)
         raise self.failureException("server didn't start: " + proc.stderr.read())
@@ -99,6 +103,8 @@ class RunningServer(unittest.TestCase):
             time.sleep(0.1)
         return False
 
+
+class RunningServer(Servers):
     def test_bunko_in_another_folder_adds_it_to_the_running_server(self):
         _proc, port = self.start(str(self.dir / "notes"))
         added = self.bunko(cwd=self.dir / "work")
@@ -181,3 +187,51 @@ class RunningServer(unittest.TestCase):
             result = self.bunko(str(self.dir / "work"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("before workspaces", result.stderr)
+
+
+class StopServingFromThePage(Servers):
+    def post(self, port, body, headers=None):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/__bunko/api/workspaces",
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Bunko-Request": "1", **(headers or {})},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read() or b"{}")
+
+    def test_a_local_server_lets_the_page_stop_serving_a_workspace(self):
+        _proc, port = self.start(str(self.dir / "notes"), str(self.dir / "work"))
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/__bunko/api/config") as response:
+            self.assertTrue(json.load(response)["manage"])
+        status, data = self.post(port, {"op": "remove", "name": "work"})
+        self.assertEqual((status, data["workspaces"]), (200, ["notes"]))
+        self.assertEqual(self.names(port), ["notes"])
+        self.assertTrue((self.dir / "work" / "a.txt").exists())
+        listed = self.bunko("workspaces").stdout
+        self.assertNotIn(str(self.dir / "work"), listed)
+        self.assertEqual(
+            self.post(port, {"op": "remove", "name": "notes"})[0], 400
+        )  # the last one stays
+        self.assertEqual(self.post(port, {"op": "remove", "name": "nope"})[0], 400)
+        refused = self.post(port, {"op": "remove", "name": "notes"}, {"X-Bunko-Request": "0"})
+        self.assertEqual(refused[0], 403)
+
+    def test_behind_tailscale_only_the_owner_may(self):
+        _proc, port = self.start(
+            str(self.dir / "notes"),
+            str(self.dir / "work"),
+            "--allow-user",
+            "me@example.com",
+            "--allow-user",
+            "you@example.com",
+            "--owner",
+            "me@example.com",
+        )
+        you = {"Tailscale-User-Login": "you@example.com"}
+        self.assertEqual(self.post(port, {"op": "remove", "name": "work"}, you)[0], 403)
+        me = {"Tailscale-User-Login": "ME@example.com"}
+        self.assertEqual(self.post(port, {"op": "remove", "name": "work"}, me)[0], 200)
