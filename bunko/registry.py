@@ -26,11 +26,14 @@ def _record_path(pid: int) -> str:
     return os.path.join(_folder(), f"{pid}.json")
 
 
-def register(workspaces: list, show_hidden: bool, bind: str, port: int, url: str) -> str:
+def register(
+    workspaces: list, show_hidden: bool, bind: str, port: int, url: str, server: str = "default"
+) -> str:
     """Record this process's server and its workspaces ([(name, folder), ...]), and return the record's path."""
     path = _record_path(os.getpid())
     record = {
         "pid": os.getpid(),
+        "server": server,
         "root": workspaces[0][1],  # read by Bunko before 0.6, which serves one folder
         "workspaces": [{"name": name, "root": root} for name, root in workspaces],
         "hidden": show_hidden,

@@ -725,6 +725,8 @@ class ServiceUnit(unittest.TestCase):
         self.assertEqual(
             args,
             [
+                "--server",
+                "default",
                 "--port",
                 "8100",
                 "--directory",

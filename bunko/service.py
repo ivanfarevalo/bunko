@@ -39,12 +39,13 @@ def launcher() -> list:
     return [sys.executable, "-I", "-u", "-m", "bunko"]
 
 
-def serve_arguments(args: list) -> list:
-    """Validate serve arguments and make paths absolute, since services start in ~."""
+def serve_arguments(args: list, service: str = "default") -> list:
+    """Validate serve arguments and make paths absolute, since services start in ~. Each service is its own
+    named server, so two services never add their folders to one another."""
     from .cli import parse_args
 
     parsed = parse_args(list(args))
-    out = []
+    out = ["--server", parsed.server or re.sub(r"[^a-z0-9_-]", "-", service.lower())]
     if parsed.port is not None:
         out += ["--port", str(parsed.port)]
     for directory in parsed.directories or ["."]:
@@ -170,7 +171,7 @@ def list_services() -> None:
 
 def install(args, unit: str, path: str) -> None:
     serve = args.serve[1:] if args.serve[:1] == ["--"] else args.serve
-    text = render_unit(args.name, launcher() + serve_arguments(serve))
+    text = render_unit(args.name, launcher() + serve_arguments(serve, args.name))
     if args.print:
         sys.stdout.write(text)
         return

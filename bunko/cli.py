@@ -7,13 +7,15 @@ import os
 import signal
 import socket
 import sys
+import threading
+import time
 
-from . import __version__, registry
+from . import __version__, registry, saved
 from .access import Access, TokenStore, is_loopback
 from .contents import ContentSearch
 from .index import SearchIndex
 from .media import Prober, Thumbnails
-from .paths import Workspaces, workspace_name
+from .paths import Root, Workspaces, workspace_name
 from .places import Places
 from .server import DEFAULT_PORT, Server, bind, make_handler
 
@@ -62,6 +64,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--hidden", action="store_true", help="also show and serve dotfiles")
     parser.add_argument(
+        "--temp",
+        action="store_true",
+        help="serve the folders only until the server stops, without saving them",
+    )
+    parser.add_argument(
+        "--name", help="the workspace's name, for one folder (default: from its own)"
+    )
+    parser.add_argument(
+        "--server",
+        metavar="NAME",
+        help="a named server, with its own port and workspaces (default: yours, or $BUNKO_SERVER)",
+    )
+    parser.add_argument(
         "--public-url",
         metavar="URL",
         help="the address people use to reach this server, for `bunko link` (e.g. behind a proxy)",
@@ -101,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def parse_args(argv=None):
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)  # options anywhere: bunko 8099 --server team ~/work
     given = []
     for item in args.target:
         if item.isdecimal() and not os.path.isdir(item):
@@ -170,15 +185,57 @@ def main(argv=None) -> None:
 
         return doc_main(argv[1:])
 
+    if argv[:1] == ["up"]:
+        return serve(argv[1:], adding=False)
+    if argv[:1] == ["remove"]:
+        return remove_command(argv[1:])
+    if argv[:1] == ["workspaces"]:
+        return workspaces_command(argv[1:])
+    return serve(argv)
+
+
+def serve(argv, adding: bool = True) -> None:
+    """Serve folders: add them to the running server, or start one with the saved workspaces and them.
+
+    adding=False is `bunko up`: start with the saved workspaces only, or say where the server already runs."""
     args = parse_args(argv)
-    server = build_server(args)
+    try:
+        name = saved.server_name(args.server)
+        if not adding and args.directories:
+            raise saved.SavedError(
+                "bunko up starts the saved workspaces; to add a folder, run `bunko FOLDER`"
+            )
+        record = running_server(name)
+        if record is not None:
+            if not adding:
+                print(f"The {describe(name)} is already running: {record['url']}")
+                return None
+            return add_to_running(name, record, args)
+        saved.drop_temp(name)  # left over from a server that didn't stop cleanly
+        if adding or not saved.load(name):
+            saved.add(name, args.directories or ["."], temp=args.temp, name=args.name)
+    except saved.SavedError as error:
+        sys.exit(f"bunko: {error}")
+    entries = [entry for entry in saved.load(name) if os.path.isdir(entry["root"])]
+    for entry in saved.load(name):
+        if not os.path.isdir(entry["root"]):
+            print(f"bunko: skipping {entry['name']}: {entry['root']} isn't there", file=sys.stderr)
+    if not entries:
+        sys.exit("bunko: none of the saved workspaces' folders are there")
+    server = build_server(args, [(entry["name"], entry["root"]) for entry in entries])
     print_banner(server, args)
     port = server.server_address[1]
     url = args.public_url or registry.public_url(args.bind, port, access_mode(args))
-    served = server.RequestHandlerClass.root.roots
-    record = registry.register(
-        [(name, root.real) for name, root in served.items()], args.hidden, args.bind, port, url
-    )
+    handler = server.RequestHandlerClass
+
+    def record_now():
+        served = [(key, root.real) for key, root in handler.root.roots.items()]
+        return registry.register(served, args.hidden, args.bind, port, url, server=name)
+
+    record = record_now()
+    threading.Thread(
+        target=watch_saved, args=(name, handler, args.hidden, record_now), daemon=True
+    ).start()
     # systemd stops services with SIGTERM; exiting through Python lets `finally` clean up.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
@@ -187,8 +244,114 @@ def main(argv=None) -> None:
         pass
     finally:
         registry.unregister(record)
+        saved.drop_temp(name)
         server.server_close()
     return None
+
+
+def describe(name: str) -> str:
+    return "Bunko server" if name == saved.DEFAULT else f"Bunko server {name!r}"
+
+
+def running_server(name: str):
+    """The record of this user's running server with that name, or None."""
+    for record in registry.running():
+        if record.get("server", saved.DEFAULT) == name:
+            return record
+    return None
+
+
+def add_to_running(name: str, record: dict, args) -> None:
+    """Add folders to a running server through its saved list, and print their links once it serves them."""
+    if "workspaces" not in record:
+        sys.exit(
+            f"bunko: a Bunko from before workspaces is running at {record['url']}, and can't take more folders. "
+            "Restart it, or start another server with --server NAME."
+        )
+    if args.port is not None and args.port != record["port"]:
+        print(
+            f"bunko: the {describe(name)} already runs on port {record['port']}; adding to it",
+            file=sys.stderr,
+        )
+    added = saved.add(name, args.directories or ["."], temp=args.temp, name=args.name)
+    for _ in range(50):  # it checks its list every half second
+        live = running_server(name) or record
+        served = {item["name"] for item in live.get("workspaces", [])}
+        if all(entry["name"] in served for entry in added):
+            break
+        time.sleep(0.1)
+    for entry in added:
+        print(registry.app_url(record["url"], entry["name"]))
+    return
+
+
+def watch_saved(name: str, handler, show_hidden: bool, record_now) -> None:
+    """Keep the running server's workspaces in step with its saved list."""
+    path = saved.list_path(name)
+
+    def stamp():
+        try:
+            return os.stat(path).st_mtime_ns
+        except OSError:
+            return None
+
+    seen = stamp()
+    while True:
+        time.sleep(0.5)
+        now = stamp()
+        if now == seen:
+            continue
+        seen = now
+        entries = [entry for entry in saved.load(name) if os.path.isdir(entry["root"])]
+        if not entries:
+            continue  # keep serving what it serves rather than nothing
+        roots = {entry["name"]: Root(entry["root"], show_hidden) for entry in entries}
+        current = {key: root.real for key, root in handler.root.roots.items()}
+        if {key: root.real for key, root in roots.items()} == current:
+            continue
+        handler.root.roots = roots
+        handler.index.built_at = 0  # stale: walk the new set
+        handler.index.refresh()
+        record_now()
+
+
+def remove_command(argv) -> None:
+    parser = argparse.ArgumentParser(
+        prog="bunko remove", description="Stop serving a workspace. Nothing on disk changes."
+    )
+    parser.add_argument("workspace", help="its name, or its folder")
+    parser.add_argument("--server", help="a named server (default: yours, or $BUNKO_SERVER)")
+    args = parser.parse_args(argv)
+    try:
+        name = saved.server_name(args.server)
+        entry = saved.remove(name, args.workspace)
+    except saved.SavedError as error:
+        sys.exit(f"bunko remove: {error}")
+    print(f"Stopped serving {entry['name']} ({entry['root']}).")
+
+
+def workspaces_command(argv) -> None:
+    parser = argparse.ArgumentParser(
+        prog="bunko workspaces",
+        description="The workspaces a server serves, or will when it starts.",
+    )
+    parser.add_argument("--server", help="a named server (default: yours, or $BUNKO_SERVER)")
+    args = parser.parse_args(argv)
+    try:
+        name = saved.server_name(args.server)
+    except saved.SavedError as error:
+        sys.exit(f"bunko workspaces: {error}")
+    record = running_server(name)
+    entries = saved.load(name)
+    print(
+        f"{describe(name)}: "
+        + (f"running at {record['url']}" if record else "not running (start it: bunko up)")
+    )
+    for entry in entries:
+        note = "  (until it stops)" if entry.get("temp") else ""
+        print(f"  {entry['name']:<16} {entry['root']}{note}")
+    if not entries:
+        print("  none saved yet: run `bunko` in a folder to serve it")
 
 
 def link_command(argv) -> None:
@@ -230,14 +393,15 @@ def access_mode(args) -> str:
     return "tailscale" if args.allow_user else "token" if args.token else "open"
 
 
-def build_server(args) -> Server:
-    """Set up the folder, its services, and the listening socket."""
-    folders = []
-    for given in args.directories or ["."]:
-        directory = os.path.abspath(os.path.expanduser(given))
-        if not os.path.isdir(directory):
-            sys.exit("bunko: not a directory: " + directory)
-        folders.append((workspace_name(directory, [name for name, _ in folders]), directory))
+def build_server(args, folders=None) -> Server:
+    """Set up the workspaces ([(name, folder)]; by default the folders given), their services, and the socket."""
+    if folders is None:
+        folders = []
+        for given in args.directories or ["."]:
+            directory = os.path.abspath(os.path.expanduser(given))
+            if not os.path.isdir(directory):
+                sys.exit("bunko: not a directory: " + directory)
+            folders.append((workspace_name(directory, [name for name, _ in folders]), directory))
     root = Workspaces(folders, args.hidden)
     index = SearchIndex(root)
     tokens = TokenStore(args.token_file) if args.token else None

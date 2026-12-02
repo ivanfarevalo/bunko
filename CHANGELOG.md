@@ -9,7 +9,15 @@
   inside served pages, still open in the right folder. Search, content
   search, favorites, recent files, tags, and `bunko link` cover every
   workspace; saved places move under the first workspace on their own.
-  Adding and removing workspaces on a running server comes next.
+- **One server, many folders.** `bunko` in a folder starts your server if it
+  isn't running, or adds the folder to the one that is, and prints its link.
+  Workspaces are saved, so `bunko up` brings them all back; `bunko remove`
+  and `bunko workspaces` manage them, and `--temp` serves a folder only until
+  the server stops. The running server picks up changes from its saved list,
+  which only you can write, so folders are never added through the web page.
+  `--server NAME` runs separate servers, each with its own port, workspaces,
+  and access settings; each `bunko service` is its own named server. Options
+  can come anywhere on the command line.
 
 ## 0.5.0
 
