@@ -131,7 +131,13 @@ experiment layout's folders and files) and the document file, and never
 overwrites one. Read its output:
 
 - `link`: give it to the user now. Bunko reloads the page as you write, so
-  they can watch it fill in. If it's null, no running Bunko serves the folder.
+  they can watch it fill in. If it's null, no Bunko serves the folder yet:
+  offer to serve it. `bunko FOLDER` (the project, or the experiments folder)
+  adds it as a workspace to the user's running server, or starts one, and
+  prints the link. Ask first, and say who will be able to read it: everyone
+  who can reach that server (`bunko servers` shows its address; a
+  `127.0.0.1`/`localhost` one is just this machine). For a folder that should
+  stay apart, `bunko --server NAME FOLDER` runs a separate server.
 - `existed: true`: a document with this title is already there. Update it, and
   read it first. Don't create a second one.
 - `guidelines` (general, then the layout's, then the kind's) and `audience`:
@@ -195,4 +201,5 @@ fix the ones that matter. Run it again until there are no errors.
 ## 6. Finish
 
 Run `bunko link FILE` and give the user the URL. If no server serves the
-document, give the file path, and the command to start one: `bunko FOLDER`.
+document, give the file path, and offer to serve its folder as above
+(`bunko FOLDER`), saying who could then read it.

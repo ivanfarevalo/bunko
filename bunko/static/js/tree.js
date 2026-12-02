@@ -1,7 +1,7 @@
 // The folder tree in the sidebar.
 
-import { api } from "./api.js";
-import { $, h } from "./dom.js";
+import { API, api } from "./api.js";
+import { $, h, toast } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconFor, kindOf } from "./kinds.js";
 import { appUrl, baseName, homePath, join, parentOf } from "./paths.js";
@@ -68,6 +68,7 @@ export function treeRows(dir, depth, rows) {
         chevron,
         icon(workspace ? "workspace" : iconFor(entry)),
         h("span", { class: "label" }, entry.name),
+        workspace && state.config.manage && h("span", { class: "row-tools" }, stopButton(entry.name)),
       ),
     );
     if (isOpen) {
@@ -146,4 +147,61 @@ export async function siblings(path, kinds) {
   return entries
     .filter((entry) => !entry.dir && kinds.includes(kindOf(entry.name)))
     .map((entry) => join(dir, entry.name));
+}
+
+// Stop serving a workspace, from its row: a second click within a few seconds confirms. Its files stay on disk.
+function stopButton(name) {
+  let armed = null;
+  const button = h(
+    "button",
+    {
+      class: "row-x",
+      title: `Stop serving ${name}`,
+      "aria-label": `Stop serving ${name}`,
+      onclick: async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!armed) {
+          button.textContent = "Stop serving?";
+          button.classList.add("confirm");
+          armed = setTimeout(() => {
+            armed = null;
+            button.textContent = "×";
+            button.classList.remove("confirm");
+          }, 4000);
+          return;
+        }
+        clearTimeout(armed);
+        await stopServing(name);
+      },
+    },
+    "×",
+  );
+  return button;
+}
+
+async function stopServing(name) {
+  let response;
+  try {
+    response = await fetch(`${API}workspaces`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bunko-Request": "1" },
+      body: JSON.stringify({ op: "remove", name }),
+    });
+  } catch {
+    toast("Couldn't reach the server.");
+    return;
+  }
+  if (!response.ok) {
+    let reason = "Couldn't stop serving it.";
+    try {
+      reason = (await response.json()).error || reason;
+    } catch {
+      /* not JSON */
+    }
+    toast(reason);
+    return;
+  }
+  if ((state.path || "").split("/", 1)[0] === name) location.hash = "#/";
+  location.reload();
 }
