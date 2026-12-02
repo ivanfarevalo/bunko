@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Projects and experiments: documents go where the work is.
 
 - **Projects and experiments.** A document goes to the closest experiment or
   project above where the agent works, found the way git finds a repo:

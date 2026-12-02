@@ -175,6 +175,8 @@ Bunko. See [Report design](Report-Design.md).
 and fonts) apart from themes (the page), after setting up Resideo documents
 showed one style needed a copy of every theme. **0.4.2**, the same day, gave new
 users a first look: what Bunko is, what to ask, and `bunko doc sample`.
+**0.5.0** (2026-12-02) replaced the single root with projects and
+experiments, found the way git finds a repo, so documents go where the work is.
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh
