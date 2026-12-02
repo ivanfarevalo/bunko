@@ -1,5 +1,6 @@
 """Run with: python3 -m unittest discover -s tests"""
 
+import hashlib
 import http.client
 import json
 import os
@@ -14,10 +15,13 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+from test_features import WORKSPACE, in_workspace
+
 from bunko import server as bunko
 from bunko.cli import parse_args
 from bunko.index import SearchIndex
-from bunko.paths import Root, natural_key
+from bunko.paths import Root, Workspaces, natural_key, workspace_name
+from bunko.places import Places
 
 
 class ServerCase(unittest.TestCase):
@@ -56,7 +60,7 @@ class ServerCase(unittest.TestCase):
         (root / "clip.mp4").symlink_to(outside / "blob-0d81e2")
         cls.root = root
 
-        bunko_root = Root(str(root), cls.hidden)
+        bunko_root = Workspaces([(WORKSPACE, str(root))], cls.hidden)
         index = SearchIndex(bunko_root)
         handler = bunko.make_handler(bunko_root, index)
         cls.server = bunko.Server(("127.0.0.1", 0), handler)
@@ -72,9 +76,9 @@ class ServerCase(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
-    def get(self, path, method="GET", headers=None):
+    def get(self, path, method="GET", headers=None, raw=False):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        conn.putrequest(method, path, skip_accept_encoding=True)
+        conn.putrequest(method, path if raw else in_workspace(path), skip_accept_encoding=True)
         for key, value in (headers or {}).items():
             conn.putheader(key, value)
         conn.endheaders()
@@ -166,7 +170,9 @@ class Access(ServerCase):
         response = conn.getresponse()
         response.read()
         conn.close()
-        self.assertNotIn("evil.example", response.getheader("Location") or "")
+        location = response.getheader("Location") or ""
+        self.assertTrue(location.startswith("/") and not location.startswith("//"), location)
+        self.assertNotIn("://", location)  # a path on this server, never another host
 
     def test_static_cannot_escape(self):
         for name in ("../server.py", "..%2fserver.py", "vendor/../../server.py"):
@@ -265,7 +271,7 @@ class Files(ServerCase):
     def test_keep_alive_survives_several_requests(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         for _ in range(3):
-            conn.request("GET", "/hello.txt")
+            conn.request("GET", in_workspace("/hello.txt"))
             self.assertEqual(conn.getresponse().read(), b"0123456789")
         conn.close()
 
@@ -280,12 +286,14 @@ class Routing(ServerCase):
     def test_folder_redirects_into_the_app(self):
         response, _ = self.get("/sub/deep")
         self.assertEqual(response.status, 302)
-        self.assertEqual(response.getheader("Location"), "/#/sub/deep/")
+        self.assertEqual(response.getheader("Location"), f"/#/{WORKSPACE}/sub/deep/")
 
     def test_folder_in_a_frame_acts_like_a_web_server(self):
         frame = {"Sec-Fetch-Dest": "iframe"}
         response, _ = self.get("/site", headers=frame)
-        self.assertEqual((response.status, response.getheader("Location")), (302, "/site/"))
+        self.assertEqual(
+            (response.status, response.getheader("Location")), (302, f"/{WORKSPACE}/site/")
+        )
         response, body = self.get("/site/", headers=frame)
         self.assertEqual(body, b"<h1>site</h1>")
         response, body = self.get("/sub/", headers=frame)
@@ -320,19 +328,19 @@ class Api(ServerCase):
 
     def test_search_finds_nested_and_symlinked_files(self):
         _, data = self.api("search", q="needle")
-        self.assertEqual(data["results"], ["sub/deep/needle.csv"])
+        self.assertEqual(data["results"], [f"{WORKSPACE}/sub/deep/needle.csv"])
         _, data = self.api("search", q="report")
-        self.assertEqual(data["results"], ["linked/report.txt"])
+        self.assertEqual(data["results"], [f"{WORKSPACE}/linked/report.txt"])
 
     def test_search_matches_all_terms_across_the_path(self):
         _, data = self.api("search", q="deep CSV")
-        self.assertEqual(data["results"], ["sub/deep/needle.csv"])
+        self.assertEqual(data["results"], [f"{WORKSPACE}/sub/deep/needle.csv"])
         _, data = self.api("search", q="deep missing")
         self.assertEqual(data["results"], [])
 
     def test_search_marks_folders_and_ranks_exact_names_first(self):
         _, data = self.api("search", q="deep")
-        self.assertEqual(data["results"][0], "sub/deep/")
+        self.assertEqual(data["results"][0], f"{WORKSPACE}/sub/deep/")
 
     def test_search_never_reveals_hidden_paths(self):
         for term in ("id_rsa", ".env", "key", "sneaky"):
@@ -341,7 +349,7 @@ class Api(ServerCase):
 
     def test_search_survives_symlink_loops(self):
         _, data = self.api("search", q="loop")
-        self.assertEqual(data["results"], ["linked/loop/"])
+        self.assertEqual(data["results"], [f"{WORKSPACE}/linked/loop/"])
 
     def test_blank_search(self):
         _, data = self.api("search", q="   ")
@@ -379,10 +387,10 @@ class Helpers(unittest.TestCase):
 
     def test_args(self):
         parse = parse_args
-        self.assertEqual((parse(["8099"]).port, parse(["8099"]).directory), (8099, None))
-        self.assertEqual((parse(["/tmp"]).port, parse(["/tmp"]).directory), (None, "/tmp"))
-        args = parse(["8099", "/tmp"])
-        self.assertEqual((args.port, args.directory), (8099, "/tmp"))
+        self.assertEqual((parse(["8099"]).port, parse(["8099"]).directories), (8099, None))
+        self.assertEqual((parse(["/tmp"]).port, parse(["/tmp"]).directories), (None, ["/tmp"]))
+        args = parse(["8099", "/tmp", "/srv"])
+        self.assertEqual((args.port, args.directories), (8099, ["/tmp", "/srv"]))
 
     def test_chosen_port_in_use_is_an_error(self):
         with socket.socket() as taken:
@@ -398,3 +406,115 @@ class Helpers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwoWorkspaces(unittest.TestCase):
+    """One server, two folders, each under its name."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        base = pathlib.Path(os.path.realpath(cls.tmp.name))
+        for name in ("notes", "work"):
+            (base / name / "sub").mkdir(parents=True)
+            (base / name / "sub" / "a.md").write_text(name)
+        (base / "work" / "img").mkdir()
+        (base / "work" / "img" / "x.png").write_bytes(b"png")
+        cls.base = base
+        roots = Workspaces([("notes", str(base / "notes")), ("work", str(base / "work"))])
+        index = SearchIndex(roots)
+        cls.server = bunko.Server(("127.0.0.1", 0), bunko.make_handler(roots, index))
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        index.refresh()
+        while index.building or not index.built_at:
+            time.sleep(0.01)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def get(self, path, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", path, headers=headers or {})
+        response = conn.getresponse()
+        body = response.read()
+        conn.close()
+        return response, body
+
+    def api(self, name, **params):
+        query = "&".join("{}={}".format(k, quote(v, safe="")) for k, v in params.items())
+        response, body = self.get(f"/__bunko/api/{name}?{query}")
+        return response.status, json.loads(body)
+
+    def test_the_top_lists_the_workspaces(self):
+        status, data = self.api("list", path="")
+        self.assertEqual((status, [e["name"] for e in data["entries"]]), (200, ["notes", "work"]))
+        self.assertEqual(self.api("stat", path="")[1]["type"], "dir")
+        _status, config = self.api("config")
+        self.assertEqual([w["name"] for w in config["workspaces"]], ["notes", "work"])
+
+    def test_each_path_starts_with_its_workspace(self):
+        self.assertEqual(self.get("/notes/sub/a.md")[1], b"notes")
+        self.assertEqual(self.get("/work/sub/a.md")[1], b"work")
+        self.assertEqual(self.api("list", path="work/sub")[1]["entries"][0]["name"], "a.md")
+        self.assertEqual(self.api("list", path="nope/sub")[0], 404)
+
+    def test_old_links_go_to_the_first_workspace(self):
+        response, _ = self.get("/sub/a.md?x=1")
+        self.assertEqual(
+            (response.status, response.getheader("Location")), (302, "/notes/sub/a.md?x=1")
+        )
+
+    def test_root_absolute_links_stay_in_the_page_workspace(self):
+        host = f"127.0.0.1:{self.port}"
+        page = {"Referer": f"http://{host}/work/sub/page.html", "Host": host}
+        response, _ = self.get("/img/x.png", page)
+        self.assertEqual(response.getheader("Location"), "/work/img/x.png")
+        elsewhere = {"Referer": "http://other.example/work/page.html", "Host": host}
+        self.assertEqual(
+            self.get("/img/x.png", elsewhere)[0].getheader("Location"), "/notes/img/x.png"
+        )
+
+    def test_search_covers_every_workspace(self):
+        _status, data = self.api("search", q="a.md")
+        self.assertEqual(sorted(data["results"]), ["notes/sub/a.md", "work/sub/a.md"])
+
+    def test_names(self):
+        self.assertEqual(workspace_name("/home/me/Resideo"), "resideo")
+        self.assertEqual(workspace_name("/x/My Notes!"), "my-notes")
+        self.assertEqual(workspace_name("/x/__private"), "private")
+        self.assertEqual(workspace_name("/a/notes", ["notes"]), "notes-2")
+
+
+class PlacesFromBeforeWorkspaces(unittest.TestCase):
+    def test_saved_places_move_under_the_first_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(os.path.realpath(tmp))
+            (base / "site" / "notes").mkdir(parents=True)
+            (base / "site" / "notes" / "a.md").write_text("x")
+            roots = Workspaces([("site", str(base / "site"))])
+            key = hashlib.sha1(str(base / "site").encode()).hexdigest()[:16]
+            (base / "state").mkdir()
+            (base / "state" / f"{key}.json").write_text(
+                json.dumps(
+                    {
+                        "root": str(base / "site"),
+                        "users": {
+                            "default": {
+                                "recent": [{"path": "notes/a.md", "at": 1}],
+                                "favorites": ["notes"],
+                                "nicknames": {"notes": "Notes"},
+                                "tags": {"todo": ["notes/a.md"]},
+                            }
+                        },
+                    }
+                )
+            )
+            view = Places(roots, str(base / "state")).view(None)
+            self.assertEqual(view["favorites"][0]["path"], "site/notes")
+            self.assertEqual(view["favorites"][0]["name"], "Notes")
+            self.assertEqual(view["recent"][0]["path"], "site/notes/a.md")
+            self.assertEqual(view["tags"][0]["files"][0]["path"], "site/notes/a.md")

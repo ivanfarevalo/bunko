@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -27,7 +28,7 @@ from bunko.cli import parse_args
 from bunko.contents import ContentSearch
 from bunko.index import SKIP_DIRS, SearchIndex
 from bunko.media import Prober, Thumbnails
-from bunko.paths import Root
+from bunko.paths import Workspaces
 from bunko.places import PlaceError, Places
 
 FFMPEG = shutil.which("ffmpeg")
@@ -37,11 +38,59 @@ def ffmpeg(*args):
     subprocess.run([FFMPEG, "-loglevel", "error", "-y", *args], check=True)
 
 
+WORKSPACE = "root"  # the name each test server gives its one folder
+
+
+def in_workspace(url: str) -> str:
+    """A URL as the app asks for it: a file under its workspace's name, and an API path starting with it.
+
+    Lets the tests here, written for one folder, keep their paths inside that folder."""
+    if url.startswith("/__bunko/"):
+        return re.sub(
+            r"([?&]path=)([^&]*)",
+            lambda m: m.group(1) + WORKSPACE + ("%2F" + m.group(2) if m.group(2) else ""),
+            url,
+        )
+    if url == "/" or url.startswith("/?"):
+        return url
+    return "/" + WORKSPACE + url
+
+
+class OneFolder:
+    """A Places store seen through one workspace, with paths inside it."""
+
+    def __init__(self, places):
+        self.places = places
+
+    def apply(self, user, change):
+        change = dict(change)
+        path = change.get("path")
+        if isinstance(path, str) and path and not path.startswith("/"):
+            change["path"] = WORKSPACE + "/" + path
+        return inside(self.places.apply(user, change))
+
+    def view(self, user):
+        return inside(self.places.view(user))
+
+    def __getattr__(self, name):
+        return getattr(self.places, name)
+
+
+def inside(value):
+    if isinstance(value, str):
+        return value[len(WORKSPACE) + 1 :] if value.startswith(WORKSPACE + "/") else value
+    if isinstance(value, dict):
+        return {inside(key): inside(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [inside(item) for item in value]
+    return value
+
+
 class Running:
     """A bunko server on a free loopback port, for one test class."""
 
     def __init__(self, root, access=None, **parts):
-        self.root = Root(str(root), False)
+        self.root = Workspaces([(WORKSPACE, str(root))])
         self.index = SearchIndex(self.root)
         if access is not None:
             parts["access"] = access
@@ -61,7 +110,7 @@ class Running:
 
     def get(self, path, headers=None, method="GET"):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
-        conn.putrequest(method, path, skip_accept_encoding=True)
+        conn.putrequest(method, in_workspace(path), skip_accept_encoding=True)
         for key, value in (headers or {}).items():
             conn.putheader(key, value)
         conn.endheaders()
@@ -132,7 +181,7 @@ class TokenAccess(unittest.TestCase):
     def test_clean_redirect_keeps_other_params_and_encoding(self):
         path = "/" + quote("sub dir") + "/" + quote("a%b.txt")
         response, _ = self.srv.get(path + "?x=1&token=" + self.token, NAV)
-        self.assertEqual(response.getheader("Location"), path + "?x=1")
+        self.assertEqual(response.getheader("Location"), in_workspace(path) + "?x=1")
 
     def test_wrong_token_says_so(self):
         response, body = self.srv.get("/?token=nope", NAV)
@@ -320,7 +369,10 @@ class Media(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual(response.getheader("Content-Type"), "image/jpeg")
         self.assertIn("immutable", response.getheader("Cache-Control"))
-        self.assertLess(len(body), os.path.getsize(os.path.join(self.srv.root.real, "big.png")) / 4)
+        self.assertLess(
+            len(body),
+            os.path.getsize(os.path.join(self.srv.root.roots[WORKSPACE].real, "big.png")) / 4,
+        )
         self.assertTrue(any(self.cache.rglob("*.jpg")))
 
     def test_small_image_is_sent_as_is(self):
@@ -400,8 +452,8 @@ class Contents(unittest.TestCase):
             with patch:
                 data = self.search.search("squeeze_b")
             hits = [(h["path"], h["line"]) for h in data["results"]]
-            self.assertIn(("notes/plan.md", 3), hits, engine)
-            self.assertIn(("notes/plan.md", 4), hits, engine)
+            self.assertIn((f"{WORKSPACE}/notes/plan.md", 3), hits, engine)
+            self.assertIn((f"{WORKSPACE}/notes/plan.md", 4), hits, engine)
             first = next(h for h in data["results"] if h["line"] == 3)
             start, end = first["marks"][0]
             self.assertEqual(first["text"][start:end], "squeeze_b", engine)
@@ -410,7 +462,7 @@ class Contents(unittest.TestCase):
         for engine, patch in self.engines():
             with patch:
                 data = self.search.search("squeeze_b")
-            hit = next(h for h in data["results"] if h["path"] == "notes/long.txt")
+            hit = next(h for h in data["results"] if h["path"] == f"{WORKSPACE}/notes/long.txt")
             self.assertLessEqual(len(hit["text"]), 220, engine)
             start, end = hit["marks"][0]
             self.assertEqual(hit["text"][start:end], "squeeze_b", engine)
@@ -420,7 +472,9 @@ class Contents(unittest.TestCase):
             with patch:
                 data = self.search.search("squeeze_b")
             paths = {h["path"] for h in data["results"]}
-            self.assertEqual(paths, {"notes/plan.md", "notes/long.txt"}, engine)
+            self.assertEqual(
+                paths, {f"{WORKSPACE}/notes/plan.md", f"{WORKSPACE}/notes/long.txt"}, engine
+            )
             self.assertNotIn("PRIVATE", json.dumps(data))
 
     def test_too_short(self):
@@ -445,7 +499,7 @@ class PlacesStore(unittest.TestCase):
             (root / name).write_text("x")
         self.root = root
         self.state = base / "state"
-        self.places = Places(Root(str(root), False), str(self.state))
+        self.places = OneFolder(Places(Workspaces([(WORKSPACE, str(root))]), str(self.state)))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -547,7 +601,7 @@ class PlacesStore(unittest.TestCase):
         files = list(self.state.glob("*.json"))
         self.assertEqual(len(files), 1)
         self.assertEqual(stat.S_IMODE(os.stat(files[0]).st_mode), 0o600)
-        again = Places(Root(str(self.root), False), str(self.state))
+        again = OneFolder(Places(Workspaces([(WORKSPACE, str(self.root))]), str(self.state)))
         self.assertEqual(again.view(None)["favorites"][0]["path"], "a.md")
         self.assertFalse(any(self.root.rglob("*.json")))  # nothing written into the served folder
 
@@ -577,13 +631,15 @@ class PlacesHttp(unittest.TestCase):
         root = base / "root"
         root.mkdir()
         (root / "a.md").write_text("x")
-        cls.srv = Running(root, places=Places(Root(str(root), False), str(base / "state")))
+        cls.srv = Running(
+            root, places=Places(Workspaces([(WORKSPACE, str(root))]), str(base / "state"))
+        )
         tokens = TokenStore(str(base / "token"))
         cls.token = tokens.ensure()
         cls.locked = Running(
             root,
             Access("token", 0, tokens),
-            places=Places(Root(str(root), False), str(base / "state2")),
+            places=Places(Workspaces([(WORKSPACE, str(root))]), str(base / "state2")),
         )
 
     @classmethod
@@ -594,6 +650,8 @@ class PlacesHttp(unittest.TestCase):
 
     def post(self, srv, body, headers=WRITE):
         conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=10)
+        if isinstance(body, dict) and body.get("path"):
+            body = {**body, "path": f"{WORKSPACE}/{body['path']}"}
         data = json.dumps(body).encode() if not isinstance(body, bytes) else body
         conn.request("POST", "/__bunko/api/places", body=data, headers=headers)
         response = conn.getresponse()
@@ -605,7 +663,7 @@ class PlacesHttp(unittest.TestCase):
         status, body = self.post(self.srv, {"op": "favorite", "path": "a.md"})
         self.assertEqual(status, 200)
         _response, body = self.srv.get("/__bunko/api/places")
-        self.assertEqual(json.loads(body)["favorites"][0]["path"], "a.md")
+        self.assertEqual(json.loads(body)["favorites"][0]["path"], f"{WORKSPACE}/a.md")
 
     def test_cross_site_writes_are_refused(self):
         attempts = [
@@ -643,7 +701,9 @@ class PlacesHttp(unittest.TestCase):
         conn.request("POST", "/a.md", body=b"overwrite", headers=WRITE)
         self.assertEqual(conn.getresponse().status, 501)
         conn.close()
-        self.assertEqual((pathlib.Path(self.srv.root.real) / "a.md").read_text(), "x")
+        self.assertEqual(
+            (pathlib.Path(self.srv.root.roots[WORKSPACE].real) / "a.md").read_text(), "x"
+        )
 
     def test_writes_need_access_too(self):
         status, _ = self.post(self.locked, {"op": "favorite", "path": "a.md"})

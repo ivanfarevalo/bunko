@@ -42,8 +42,8 @@ class Registry(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def register(self, root, url="http://localhost:1/", hidden=False):
-        return registry.register(str(root), hidden, "127.0.0.1", self.port, url)
+    def register(self, root, url="http://localhost:1/", hidden=False, name="w"):
+        return registry.register([(name, str(root))], hidden, "127.0.0.1", self.port, url)
 
     def run_cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -90,9 +90,9 @@ class Registry(unittest.TestCase):
         self.register(self.site, "http://box:8100/")
         code, out, _ = self.run_cli("link", str(drive / "run 1" / "report.html"))
         self.assertEqual(code, 0)
-        self.assertEqual(unquote(out), "http://box:8100/#/sub dir/experiments/run 1/report.html")
+        self.assertEqual(unquote(out), "http://box:8100/#/w/sub dir/experiments/run 1/report.html")
         self.assertEqual(
-            unquote(self.run_cli("link", str(drive))[1]), "http://box:8100/#/sub dir/experiments"
+            unquote(self.run_cli("link", str(drive))[1]), "http://box:8100/#/w/sub dir/experiments"
         )
         self.assertEqual(
             self.run_cli("link", str(self.dir / "drive"))[0], 1
@@ -104,16 +104,16 @@ class Registry(unittest.TestCase):
             "link", str(self.site / "sub dir" / "notes #1.md"), "--line", "7"
         )
         self.assertEqual(code, 0)
-        self.assertEqual(out, "http://box:8100/#/sub%20dir/notes%20%231.md?line=7")
-        self.assertEqual(unquote(out.split("#/", 1)[1].split("?")[0]), "sub dir/notes #1.md")
+        self.assertEqual(out, "http://box:8100/#/w/sub%20dir/notes%20%231.md?line=7")
+        self.assertEqual(unquote(out.split("#/", 1)[1].split("?")[0]), "w/sub dir/notes #1.md")
 
     def test_link_to_the_root_and_the_current_folder(self):
         self.register(self.site, "http://box:8100/")
-        self.assertEqual(self.run_cli("link", str(self.site))[1], "http://box:8100/#/")
+        self.assertEqual(self.run_cli("link", str(self.site))[1], "http://box:8100/#/w")
         cwd = os.getcwd()
         os.chdir(self.site / "sub dir")
         try:
-            self.assertEqual(self.run_cli("link")[1], "http://box:8100/#/sub%20dir")
+            self.assertEqual(self.run_cli("link")[1], "http://box:8100/#/w/sub%20dir")
         finally:
             os.chdir(cwd)
 
@@ -122,10 +122,10 @@ class Registry(unittest.TestCase):
         with mock.patch("os.getpid", return_value=os.getppid()):
             self.register(self.site, "http://inner/")
         self.assertEqual(
-            self.run_cli("link", str(self.site / "sub dir"))[1], "http://inner/#/sub%20dir"
+            self.run_cli("link", str(self.site / "sub dir"))[1], "http://inner/#/w/sub%20dir"
         )
         self.assertEqual(
-            self.run_cli("link", str(self.dir / "outside.txt"))[1], "http://outer/#/outside.txt"
+            self.run_cli("link", str(self.dir / "outside.txt"))[1], "http://outer/#/w/outside.txt"
         )
 
     def test_no_server_says_how_to_start_one(self):
@@ -143,7 +143,8 @@ class Registry(unittest.TestCase):
         registry.unregister(self.register(self.site))
         self.register(self.site, "http://box/", hidden=True)
         self.assertEqual(
-            self.run_cli("link", str(self.site / ".secret" / "key"))[1], "http://box/#/.secret/key"
+            self.run_cli("link", str(self.site / ".secret" / "key"))[1],
+            "http://box/#/w/.secret/key",
         )
 
     def test_missing_paths(self):
@@ -157,7 +158,42 @@ class Registry(unittest.TestCase):
         link.symlink_to(self.site / "sub dir")
         self.assertEqual(
             self.run_cli("link", str(link / "notes #1.md"))[1],
-            "http://box/#/sub%20dir/notes%20%231.md",
+            "http://box/#/w/sub%20dir/notes%20%231.md",
+        )
+
+    def test_a_server_from_before_workspaces_still_gets_links(self):
+        record = self.dir / "run" / "bunko" / "servers" / "old.json"
+        record.parent.mkdir(parents=True)
+        record.write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "root": str(self.site),
+                    "hidden": False,
+                    "bind": "127.0.0.1",
+                    "port": self.port,
+                    "url": "http://old/",
+                }
+            )
+        )
+        self.assertEqual(
+            self.run_cli("link", str(self.site / "sub dir"))[1], "http://old/#/sub%20dir"
+        )
+
+    def test_each_workspace_of_a_server_gets_its_own_prefix(self):
+        notes = self.dir / "notes"
+        notes.mkdir()
+        (notes / "a.md").write_text("x")
+        registry.register(
+            [("site", str(self.site)), ("notes", str(notes))],
+            False,
+            "127.0.0.1",
+            self.port,
+            "http://box/",
+        )
+        self.assertEqual(self.run_cli("link", str(notes / "a.md"))[1], "http://box/#/notes/a.md")
+        self.assertEqual(
+            self.run_cli("link", str(self.site / "sub dir"))[1], "http://box/#/site/sub%20dir"
         )
 
     def test_servers_lists_them(self):

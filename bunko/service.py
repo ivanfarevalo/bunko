@@ -47,8 +47,8 @@ def serve_arguments(args: list) -> list:
     out = []
     if parsed.port is not None:
         out += ["--port", str(parsed.port)]
-    directory = os.path.abspath(os.path.expanduser(parsed.directory or "."))
-    out += ["--directory", directory]
+    for directory in parsed.directories or ["."]:
+        out += ["--directory", os.path.abspath(os.path.expanduser(directory))]
     out += ["--bind", parsed.bind]
     if parsed.hidden:
         out.append("--hidden")
