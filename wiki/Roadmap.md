@@ -97,7 +97,7 @@ These hold before anything ships:
 
 ## Later: team use
 
-- **Several folders in one server,** each a named top-level entry, instead of
+- **Several folders in one server** (designed: [Workspaces design](Workspaces-Design.md), awaiting review), each a named top-level entry, instead of
   symlinks or several servers.
 
 What a team or organization would need beyond today's access modes:
