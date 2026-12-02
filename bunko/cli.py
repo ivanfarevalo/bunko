@@ -102,13 +102,16 @@ def build_parser() -> argparse.ArgumentParser:
 def parse_args(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    given = []
     for item in args.target:
         if item.isdecimal() and not os.path.isdir(item):
             if args.port is not None:
                 parser.error("more than one port given")
             args.port = int(item)
         else:
-            args.directories = [*(args.directories or []), item]
+            given.append(item)
+    if given or args.directories:  # folders named directly first, then each -d, in order
+        args.directories = [*given, *(args.directories or [])]
     if args.new_token:
         args.token = True
     if args.allow_user and args.token:
@@ -273,7 +276,11 @@ def print_banner(server: Server, args) -> None:
             "tailscale": "Tailscale users: " + ", ".join(args.allow_user),
         }[mode]
     )
-    print(f"bunko {__version__}  serving {handler.root.real} ({'; '.join(notes)})")
+    folders = ", ".join(
+        f"{root.real} as {name}" if len(handler.root.roots) > 1 else root.real
+        for name, root in handler.root.roots.items()
+    )
+    print(f"bunko {__version__}  serving {folders} ({'; '.join(notes)})")
 
     exposed = args.bind in ("0.0.0.0", "::")
     links = [f"http://{'localhost' if exposed else args.bind}:{port}/"]

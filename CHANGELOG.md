@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Workspaces.** Bunko can serve several folders at once, each as a
+  workspace under a short name from its own (`bunko ~/notes ~/work`, or `-d`
+  for each), and every URL starts with that name: `/#/work/notes/plan.md`.
+  With one folder the app looks as before. Old links, and root-absolute links
+  inside served pages, still open in the right folder. Search, content
+  search, favorites, recent files, tags, and `bunko link` cover every
+  workspace; saved places move under the first workspace on their own.
+  Adding and removing workspaces on a running server comes next.
+
 ## 0.5.0
 
 Projects and experiments: documents go where the work is.

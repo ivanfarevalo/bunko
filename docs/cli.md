@@ -1,21 +1,28 @@
 # Command-line reference
 
 ```
-bunko [PORT] [DIRECTORY] [options]
+bunko [PORT] [FOLDER ...] [options]
 bunko service install|uninstall|status|logs|restart|list ...
 bunko token [--new] [--port N]
 ```
 
 ## Serving
 
-`PORT` and `DIRECTORY` can be given in either order, as positional arguments or
+`PORT` and the folders can be given in any order, as positional arguments or
 with `-p` and `-d`. A number that isn't also an existing folder is taken as the
 port.
+
+Each folder is served as a **workspace**, under a short name made from its own
+(`~/Resideo` is `resideo`), and every URL starts with that name:
+`/#/resideo/experiments/…`. With one folder, the app looks as it always has;
+with several, the sidebar and breadcrumbs start above them. Links from before
+workspaces still work: a path without a workspace name opens in the first
+folder.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `-p, --port N` | 8000 | Port. Without one, Bunko uses 8000 or the next free port. With one, it fails if the port is taken. |
-| `-d, --directory DIR` | current folder | Folder to serve |
+| `-d, --directory DIR` | current folder | A folder to serve, as a workspace. Repeat for more; folders named without `-d` come first. |
 | `-b, --bind ADDR` | `127.0.0.1` | Address to listen on. The default keeps it to this machine; a Tailscale IP limits it to the tailnet; `0.0.0.0` opens it to every network. |
 | `--hidden` | off | Also list and serve dotfiles |
 | `--public-url URL` | worked out | The address people use to reach this server, for [`bunko link`](#bunko-link). Set it behind a reverse proxy, or when the guess is wrong. |

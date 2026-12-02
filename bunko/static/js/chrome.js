@@ -3,16 +3,16 @@
 import { $, copyText, h } from "./dom.js";
 import { formatSize, formatWhen } from "./format.js";
 import { icon } from "./icons.js";
-import { appUrl, baseName, join, rawUrl } from "./paths.js";
+import { appUrl, baseName, homePath, join, rawUrl, visiblePath } from "./paths.js";
 import { openStarMenu, openTagMenu, renderPlaceActions, renderPlaces } from "./places.js";
 import { state } from "./state.js";
 import { store } from "./store.js";
 
 export function renderChrome() {
   const { path, stat } = state;
-  const crumbs = [h("a", { href: "#/" }, state.config.name)];
-  let walked = "";
-  for (const part of path.split("/").filter(Boolean)) {
+  const crumbs = [h("a", { href: appUrl(homePath()) }, state.config.name)];
+  let walked = homePath();
+  for (const part of visiblePath(path).split("/").filter(Boolean)) {
     walked = join(walked, part);
     crumbs.push(h("span", { class: "sep" }, "/"), h("a", { href: appUrl(walked), title: part }, part));
   }
@@ -23,7 +23,7 @@ export function renderChrome() {
   $("#meta").title = stat ? new Date(stat.mtime * 1000).toLocaleString() : "";
 
   const isFile = stat && stat.type === "file";
-  const absolute = path ? `${state.config.root}/${path}` : state.config.root;
+  const absolute = absoluteOf(path);
   const copyButton = h(
     "button",
     { class: "icon-btn", title: "Copy full path", "aria-label": "Copy full path" },
@@ -107,4 +107,12 @@ export function toggleTheme() {
   const root = document.documentElement;
   const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   setTheme(dark ? "light" : "dark");
+}
+
+// The path on the server's disk, for "Copy full path".
+function absoluteOf(path) {
+  const [name, ...rest] = path.split("/");
+  const workspace = state.config.workspaces.find((item) => item.name === name);
+  if (!workspace) return path ? `${state.config.root}/${path}` : state.config.root; // a server without workspaces
+  return rest.length ? `${workspace.root}/${rest.join("/")}` : workspace.root;
 }

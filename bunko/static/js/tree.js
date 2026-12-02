@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { $, h } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconFor, kindOf } from "./kinds.js";
-import { appUrl, baseName, join, parentOf } from "./paths.js";
+import { appUrl, baseName, homePath, join, parentOf } from "./paths.js";
 import { closeDrawer } from "./sidebar.js";
 import { state } from "./state.js";
 import { store } from "./store.js";
@@ -95,7 +95,7 @@ export function treeRows(dir, depth, rows) {
 
 export function renderTree() {
   const rows = [];
-  treeRows("", 0, rows);
+  treeRows(homePath(), 0, rows);
   $("#tree").replaceChildren(...rows);
 }
 
@@ -114,8 +114,10 @@ export async function toggleDir(path) {
 }
 
 export async function revealInTree(path, isDir, scroll = true) {
-  const parts = path.split("/").filter(Boolean);
-  let dir = "";
+  const top = homePath();
+  const inside = top && path.startsWith(`${top}/`) ? path.slice(top.length + 1) : path;
+  const parts = inside.split("/").filter(Boolean);
+  let dir = top && inside !== path ? top : "";
   for (const part of isDir ? parts : parts.slice(0, -1)) {
     dir = join(dir, part);
     tree.open.add(dir);
@@ -132,7 +134,7 @@ export async function revealInTree(path, isDir, scroll = true) {
 }
 
 export async function refreshOpenFolders() {
-  await Promise.all(["", ...tree.open].map(loadChildren));
+  await Promise.all([homePath(), ...tree.open].map(loadChildren));
   renderTree();
 }
 

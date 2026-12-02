@@ -4,7 +4,7 @@ import { API, api } from "./api.js";
 import { $, h, placePopover, toast } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconFor } from "./kinds.js";
-import { appUrl, baseName, parentOf } from "./paths.js";
+import { appUrl, baseName, parentOf, visiblePath } from "./paths.js";
 import { closeDrawer } from "./sidebar.js";
 import { state } from "./state.js";
 import { store } from "./store.js";
@@ -133,7 +133,7 @@ export async function openStarMenu(anchor, path) {
     "div",
     { id: "starmenu", class: "popover tagmenu", role: "dialog", "aria-label": "Favorite" },
     h("div", { class: "pop-title" }, added ? "Added to favorites" : "Favorite"),
-    h("div", { class: "pop-path", title: path }, path),
+    h("div", { class: "pop-path", title: visiblePath(path) }, visiblePath(path)),
     h("div", { class: "pop-label" }, "Nickname, optional"),
     field,
     h("div", { class: "hint" }, "Shown in Favorites in place of the file name."),
@@ -210,13 +210,13 @@ export function placeRow(item, remove, edit) {
   const name = baseName(item.path);
   // A nickname takes the main spot, so the right side shows the whole path.
   const shown = item.name || name;
-  const where = item.name ? item.path : parentOf(item.path);
+  const where = visiblePath(item.name ? item.path : parentOf(item.path));
   return h(
     "a",
     {
       class: `row place-row${item.path === state.path ? " current" : ""}${item.missing ? " missing" : ""}`,
       href: appUrl(item.path),
-      title: item.missing ? `${item.path} (not found)` : item.path,
+      title: item.missing ? `${visiblePath(item.path)} (not found)` : visiblePath(item.path),
       "data-path": item.path,
       onclick: () => {
         if (item.path !== state.path) state.fromSections = true;

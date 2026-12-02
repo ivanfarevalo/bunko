@@ -7,7 +7,7 @@ import { formatSize } from "./format.js";
 import { icon } from "./icons.js";
 import { kindOf } from "./kinds.js";
 import { AUTO_RELOAD_MAX } from "./limits.js";
-import { baseName } from "./paths.js";
+import { baseName, encodePath, homePath, setHome } from "./paths.js";
 import { changePlaces, closeStarMenu, closeTagMenu, loadPlaces, toggleSection } from "./places.js";
 import { input, setSearchMode, setupSearch, showFooter, watchIndexing } from "./search.js";
 import { closeSettings, openSettings } from "./settings-panel.js";
@@ -51,7 +51,21 @@ export function parseHash() {
   } catch {
     /* leave as typed */
   }
+  const inWorkspace = withWorkspace(path);
+  if (inWorkspace !== path) {
+    // A link from before workspaces, or the top with only one workspace: show it where it is now.
+    history.replaceState(null, "", `#/${encodePath(inWorkspace)}${cut < 0 ? "" : raw.slice(cut)}`);
+    path = inWorkspace;
+  }
   return { path, params };
+}
+
+function withWorkspace(path) {
+  const workspaces = state.config?.workspaces;
+  if (!workspaces?.length) return path;
+  if (!path) return homePath() || path;
+  const first = path.split("/", 1)[0];
+  return workspaces.some((workspace) => workspace.name === first) ? path : `${workspaces[0].name}/${path}`;
 }
 
 export async function render({ keepScroll = false } = {}) {
@@ -190,8 +204,12 @@ export async function poll() {
 
 export async function main() {
   state.config = await api("config");
+  // A server from before workspaces serves one folder, with paths inside it.
+  state.config.workspaces ||= [];
+  const { workspaces } = state.config;
+  setHome(workspaces.length === 1 ? workspaces[0].name : "");
   $("#root-name").textContent = state.config.name;
-  $("#root-link").title = state.config.root;
+  $("#root-link").title = workspaces.map((workspace) => workspace.root).join("\n") || state.config.root;
   $("#search-icon").replaceChildren(icon("search"));
   $("#search-key").textContent = /Mac/.test(navigator.platform) ? "⌘K" : "Ctrl K";
   $("#collapse").replaceChildren(icon("panel"));
@@ -223,7 +241,7 @@ export async function main() {
     }
   });
   loadPlaces();
-  await loadChildren("");
+  await loadChildren(homePath());
   // Restored folders may be gone, or belong to a different root on this port.
   await Promise.all([...tree.open].map(loadChildren));
   renderTree();

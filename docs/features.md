@@ -262,11 +262,16 @@ Every view has its own URL, so you can bookmark it or send it to someone:
 
 | URL | Opens |
 |---|---|
-| `/#/notes/plan.md` | A file in the app |
-| `/#/logs/train.log?line=420` | A text file, scrolled to line 420 |
-| `/#/notes/plan.md?q=threshold` | Markdown, with the term highlighted |
-| `/#/clips/cam1.mp4?t=12.345` | A video at 12.345 seconds |
-| `/notes/plan.md` | The raw file, as `http.server` would serve it |
+| `/#/work/notes/plan.md` | A file in the app, in the workspace `work` |
+| `/#/work/logs/train.log?line=420` | A text file, scrolled to line 420 |
+| `/#/work/notes/plan.md?q=threshold` | Markdown, with the term highlighted |
+| `/#/work/clips/cam1.mp4?t=12.345` | A video at 12.345 seconds |
+| `/work/notes/plan.md` | The raw file, as `http.server` would serve it |
+
+Every path starts with its workspace's name: the folder Bunko serves, named
+after it. A link without one, from before workspaces, opens in the first
+workspace, and a root-absolute link inside a served page (`/img/a.png`) stays in
+that page's workspace.
 
 Raw file URLs stay where `http.server` puts them, so `curl`, `wget`, and links
 inside your own HTML keep working. Raw files support HTTP range requests, which
@@ -277,7 +282,7 @@ folder a running Bunko serves, and `--line N` adds a line number:
 
 ```bash
 $ bunko link experiments/run-12/RESULTS.html
-http://localhost:8000/#/experiments/run-12/RESULTS.html
+http://localhost:8000/#/work/experiments/run-12/RESULTS.html
 ```
 
 That's how an AI agent, or any script, can finish with a link to what it just
