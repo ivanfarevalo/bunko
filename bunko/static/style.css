@@ -622,6 +622,18 @@ kbd {
   color: var(--muted);
   font-size: 12.5px;
 }
+.search-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 10px 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.search-scope[hidden] {
+  display: none;
+}
 .search-modes button.on {
   background: var(--bg);
   color: var(--text);

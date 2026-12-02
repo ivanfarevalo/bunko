@@ -18,6 +18,11 @@
   `--server NAME` runs separate servers, each with its own port, workspaces,
   and access settings; each `bunko service` is its own named server. Options
   can come anywhere on the command line.
+- With several workspaces, the sidebar lists them under **Workspaces**, each
+  showing the folder it serves on hover, and the search box offers **Only in**
+  the workspace you're in, for names and contents alike (`?in=NAME` in the
+  API). Recent files and favorites from other workspaces show which they're
+  in.
 
 ## 0.5.0
 

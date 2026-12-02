@@ -269,7 +269,9 @@ Every view has its own URL, so you can bookmark it or send it to someone:
 | `/work/notes/plan.md` | The raw file, as `http.server` would serve it |
 
 Every path starts with its workspace's name: the folder Bunko serves, named
-after it. A link without one, from before workspaces, opens in the first
+after it. With several workspaces, the sidebar lists them under **Workspaces**
+(hover one for its folder), and the search box can stay in the one you're in
+(**Only in**). A link without one, from before workspaces, opens in the first
 workspace, and a root-absolute link inside a served page (`/img/a.png`) stays in
 that page's workspace.
 

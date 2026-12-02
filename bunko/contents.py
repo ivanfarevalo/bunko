@@ -76,16 +76,17 @@ class ContentSearch:
     def engine(self) -> str:
         return "ripgrep" if self.rg else "python"
 
-    def search(self, query: str) -> dict:
+    def search(self, query: str, within: str = "") -> dict:
+        """within: only in that workspace."""
         query = query.strip()
         if len(query) < 2:
             return {"results": [], "engine": self.engine, "truncated": False, "partial": False}
         started = time.monotonic()
         with self.slots:
             if self.rg:
-                hits, partial = self._ripgrep(query)
+                hits, partial = self._ripgrep(query, within)
             else:
-                hits, partial = self._python(query)
+                hits, partial = self._python(query, within)
         return {
             "results": hits,
             "engine": self.engine,
@@ -112,7 +113,7 @@ class ContentSearch:
         ]
         return {"path": rel, "line": number, "text": text, "marks": marks}
 
-    def _ripgrep(self, query: str):
+    def _ripgrep(self, query: str, within: str = ""):
         command = [
             self.rg,
             "--json",
@@ -132,7 +133,11 @@ class ContentSearch:
             command.append("--hidden")
         for name in self.skip_dirs:
             command += ["--glob", f"!**/{name}/**"]
-        roots = {root.real: name for name, root in self.root.roots.items()}
+        roots = {
+            root.real: name
+            for name, root in self.root.roots.items()
+            if not within or name == within
+        }
         command += ["--", query, *roots]
         hits = []
         partial = False
@@ -178,12 +183,15 @@ class ContentSearch:
             process.wait()
         return hits, partial
 
-    def _python(self, query: str):
+    def _python(self, query: str, within: str = ""):
         needle = query.lower()
+        prefix = within + "/" if within else ""
         hits = []
         partial = False
         deadline = time.monotonic() + BUDGET
         for rel, _lowered in list(self.index.paths):
+            if prefix and not rel.startswith(prefix):
+                continue
             if rel.endswith("/") or os.path.splitext(rel)[1].lower() in SKIP_EXTS:
                 continue
             if time.monotonic() > deadline:

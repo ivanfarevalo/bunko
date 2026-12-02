@@ -35,6 +35,8 @@ export function treeRows(dir, depth, rows) {
   for (const entry of entries.slice(0, limit)) {
     const path = join(dir, entry.name);
     const isOpen = entry.dir && tree.open.has(path);
+    // At the top, above the workspaces, each row is one: the folder it serves shows on hover.
+    const workspace = !dir && state.config.workspaces.find((item) => item.name === entry.name);
     const chevron = h(
       "span",
       {
@@ -56,7 +58,7 @@ export function treeRows(dir, depth, rows) {
           class: `row${path === state.path ? " current" : ""}`,
           href: appUrl(path),
           style: `--d:${depth}`,
-          title: entry.name,
+          title: workspace ? `${entry.name}: ${workspace.root}` : entry.name,
           "data-path": path,
           onclick: () => {
             if (entry.dir && !isOpen) toggleDir(path);
@@ -64,7 +66,7 @@ export function treeRows(dir, depth, rows) {
           },
         },
         chevron,
-        icon(iconFor(entry)),
+        icon(workspace ? "workspace" : iconFor(entry)),
         h("span", { class: "label" }, entry.name),
       ),
     );

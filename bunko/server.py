@@ -384,14 +384,19 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def api_search(self, query: dict) -> None:
-        results = self.index.search(_arg(query, "q"))
+        results = self.index.search(_arg(query, "q"), self.within(query))
         self.send_json({"results": results, **self.index.status()})
 
     def api_grep(self, query: dict) -> None:
         if not self.contents:
             return self.not_found()
         self.index.refresh()
-        return self.send_json(self.contents.search(_arg(query, "q")))
+        return self.send_json(self.contents.search(_arg(query, "q"), self.within(query)))
+
+    def within(self, query: dict) -> str:
+        """The workspace a search is limited to (?in=NAME), if it's one this server serves."""
+        name = _arg(query, "in")
+        return name if name in self.root.roots else ""
 
     def api_places(self, query: dict) -> None:
         if not self.places:
