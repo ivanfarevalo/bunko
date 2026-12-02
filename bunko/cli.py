@@ -13,7 +13,7 @@ from .access import Access, TokenStore, is_loopback
 from .contents import ContentSearch
 from .index import SearchIndex
 from .media import Prober, Thumbnails
-from .paths import Root
+from .paths import Workspaces, workspace_name
 from .places import Places
 from .server import DEFAULT_PORT, Server, bind, make_handler
 
@@ -43,9 +43,17 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("target", nargs="*", help="a port number and/or a directory")
+    parser.add_argument(
+        "target", nargs="*", help="a port number and/or folders, each served as a workspace"
+    )
     parser.add_argument("-p", "--port", type=int, help=f"port (default {DEFAULT_PORT})")
-    parser.add_argument("-d", "--directory", help="directory to serve (default: current)")
+    parser.add_argument(
+        "-d",
+        "--directory",
+        action="append",
+        dest="directories",
+        help="a folder to serve as a workspace (default: the current one); repeat for more",
+    )
     parser.add_argument(
         "-b",
         "--bind",
@@ -94,15 +102,16 @@ def build_parser() -> argparse.ArgumentParser:
 def parse_args(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    given = []
     for item in args.target:
         if item.isdecimal() and not os.path.isdir(item):
             if args.port is not None:
                 parser.error("more than one port given")
             args.port = int(item)
-        elif args.directory is None:
-            args.directory = item
         else:
-            parser.error("more than one directory given")
+            given.append(item)
+    if given or args.directories:  # folders named directly first, then each -d, in order
+        args.directories = [*given, *(args.directories or [])]
     if args.new_token:
         args.token = True
     if args.allow_user and args.token:
@@ -166,8 +175,9 @@ def main(argv=None) -> None:
     print_banner(server, args)
     port = server.server_address[1]
     url = args.public_url or registry.public_url(args.bind, port, access_mode(args))
+    served = server.RequestHandlerClass.root.roots
     record = registry.register(
-        server.RequestHandlerClass.root.real, args.hidden, args.bind, port, url
+        [(name, root.real) for name, root in served.items()], args.hidden, args.bind, port, url
     )
     # systemd stops services with SIGTERM; exiting through Python lets `finally` clean up.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
@@ -222,10 +232,13 @@ def access_mode(args) -> str:
 
 def build_server(args) -> Server:
     """Set up the folder, its services, and the listening socket."""
-    directory = os.path.abspath(os.path.expanduser(args.directory or "."))
-    if not os.path.isdir(directory):
-        sys.exit("bunko: not a directory: " + directory)
-    root = Root(directory, args.hidden)
+    folders = []
+    for given in args.directories or ["."]:
+        directory = os.path.abspath(os.path.expanduser(given))
+        if not os.path.isdir(directory):
+            sys.exit("bunko: not a directory: " + directory)
+        folders.append((workspace_name(directory, [name for name, _ in folders]), directory))
+    root = Workspaces(folders, args.hidden)
     index = SearchIndex(root)
     tokens = TokenStore(args.token_file) if args.token else None
     if tokens and args.new_token:
@@ -263,7 +276,11 @@ def print_banner(server: Server, args) -> None:
             "tailscale": "Tailscale users: " + ", ".join(args.allow_user),
         }[mode]
     )
-    print(f"bunko {__version__}  serving {handler.root.real} ({'; '.join(notes)})")
+    folders = ", ".join(
+        f"{root.real} as {name}" if len(handler.root.roots) > 1 else root.real
+        for name, root in handler.root.roots.items()
+    )
+    print(f"bunko {__version__}  serving {folders} ({'; '.join(notes)})")
 
     exposed = args.bind in ("0.0.0.0", "::")
     links = [f"http://{'localhost' if exposed else args.bind}:{port}/"]

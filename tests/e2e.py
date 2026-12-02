@@ -21,7 +21,11 @@ import urllib.request
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from bunko.paths import workspace_name
+
 demo = pathlib.Path(sys.argv[1]).resolve()
+WS = workspace_name(str(demo))  # the workspace the demo folder is served as
 shots = pathlib.Path(sys.argv[2]).resolve()
 shots.mkdir(parents=True, exist_ok=True)
 repo = pathlib.Path(__file__).resolve().parent.parent
@@ -145,7 +149,8 @@ with sync_playwright() as p:
     check("relative image loads", True)
     check(
         "relative doc link rewritten",
-        page.locator(".md a", has_text="relative link").get_attribute("href") == "#/README.md",
+        page.locator(".md a", has_text="relative link").get_attribute("href")
+        == f"#/{WS}/README.md",
     )
     external = page.locator(".md a", has_text="external link")
     check("external link opens a new tab", external.get_attribute("target") == "_blank")
@@ -163,7 +168,7 @@ with sync_playwright() as p:
     snap(page, "02-markdown")
     page.locator(".md a", has_text="relative link").click()
     page.wait_for_timeout(300)
-    check("relative doc link navigates", page.url.endswith("#/README.md"))
+    check("relative doc link navigates", page.url.endswith(f"#/{WS}/README.md"))
 
     print("html")
     go("report/index.html")
@@ -180,14 +185,22 @@ with sync_playwright() as p:
     snap(page, "03-html")
     frame.locator("#bust").click()
     page.wait_for_timeout(200)
-    check("page cannot replace the app", page.url.startswith(base + "/#/report"), page.url)
+    check("page cannot replace the app", page.url.startswith(base + f"/#/{WS}/report"), page.url)
     frame.locator("#next").click()
     page.wait_for_timeout(500)
-    check("link inside a page updates the URL", page.url.endswith("#/report/page2.html"), page.url)
+    check(
+        "link inside a page updates the URL",
+        page.url.endswith(f"#/{WS}/report/page2.html"),
+        page.url,
+    )
     check("breadcrumbs follow it", page.locator("#crumbs a").last.inner_text() == "page2.html")
     page.go_back()
     page.wait_for_timeout(500)
-    check("one Back press undoes a frame link", page.url.endswith("#/report/index.html"), page.url)
+    check(
+        "one Back press undoes a frame link",
+        page.url.endswith(f"#/{WS}/report/index.html"),
+        page.url,
+    )
     frame.locator("#next").click()
     page.wait_for_timeout(500)
     page.frame_locator("iframe.page-frame").locator("#p2").wait_for()
@@ -476,7 +489,7 @@ with sync_playwright() as p:
     go("")
     page.wait_for_selector(".item")
     (demo / "newfile.txt").write_text("hi")
-    page.wait_for_selector("#tree .row[data-path='newfile.txt']", timeout=6000)
+    page.wait_for_selector(f"#tree .row[data-path='{WS}/newfile.txt']", timeout=6000)
     # The tree refreshes first, then the folder view re-renders.
     wait_js(
         "[...document.querySelectorAll('.item')].some(item => item.textContent.includes('newfile.txt'))",
@@ -573,7 +586,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     check(
         "internal link scrolls, route unchanged",
-        page.url.endswith("#/office/review.docx")
+        page.url.endswith(f"#/{WS}/office/review.docx")
         and page.evaluate("document.querySelector('#view').scrollTop") > 0,
         page.url,
     )
@@ -1265,6 +1278,42 @@ with sync_playwright() as p:
             except OSError:
                 time.sleep(0.05)
         return proc, f"http://127.0.0.1:{free}"
+
+    print("workspaces")
+    notes = shots / "e2e-notes"
+    (notes / "plans").mkdir(parents=True, exist_ok=True)
+    (notes / "plans" / "week.md").write_text("# Week\n\nShip the gate.\n")
+    proc, url = start_server("-d", str(notes))
+    two = browser.new_context(viewport={"width": 1280, "height": 800})
+    tab = two.new_page()
+    tab.goto(url + "/")
+    tab.wait_for_selector("#tree .row")
+    check(
+        "the top lists every workspace",
+        tab.locator(f"#tree .row[data-path='{WS}']").count() == 1
+        and tab.locator("#tree .row[data-path='e2e-notes']").count() == 1,
+    )
+    check(
+        "the breadcrumb starts above them", tab.locator("#crumbs a").first.inner_text() == "Bunko"
+    )
+    tab.goto(url + "/#/e2e-notes/plans/week.md")
+    tab.wait_for_selector(".md h1")
+    check("a file in the second workspace opens", tab.locator(".md h1").inner_text() == "Week")
+    tab.goto(url + "/#/docs/guide.md")
+    tab.wait_for_selector(".md")
+    check(
+        "an old link opens in the first workspace",
+        tab.url.endswith(f"#/{WS}/docs/guide.md"),
+        tab.url,
+    )
+    with urllib.request.urlopen(url + "/__bunko/api/search?q=week") as response:
+        found = json.load(response)["results"]
+    check("search covers every workspace", "e2e-notes/plans/week.md" in found, found)
+    tab.goto(url + "/#/e2e-notes/plans/week.md")
+    tab.wait_for_selector(".md h1")
+    snap(tab, "28-two-workspaces")
+    two.close()
+    proc.terminate()
 
     print("token sign-in")
     token_file = shots / "e2e-token"

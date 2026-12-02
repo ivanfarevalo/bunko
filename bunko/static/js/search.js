@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { $, h } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconFor } from "./kinds.js";
-import { appUrl, baseName, parentOf } from "./paths.js";
+import { appUrl, baseName, parentOf, visiblePath } from "./paths.js";
 import { closeDrawer } from "./sidebar.js";
 import { state } from "./state.js";
 
@@ -60,14 +60,19 @@ export async function runContentSearch(query, seq) {
     rows.push(
       h(
         "a",
-        { class: "row hit", href: appUrl(path, { line: hits[0].line, q: query }), title: path, onclick: closeDrawer },
+        {
+          class: "row hit",
+          href: appUrl(path, { line: hits[0].line, q: query }),
+          title: visiblePath(path),
+          onclick: closeDrawer,
+        },
         h(
           "span",
           { class: "top" },
           icon(iconFor({ name: baseName(path) })),
           h("span", { class: "label" }, baseName(path)),
         ),
-        parentOf(path) && h("span", { class: "where" }, h("bdi", null, parentOf(path))),
+        visiblePath(parentOf(path)) && h("span", { class: "where" }, h("bdi", null, visiblePath(parentOf(path)))),
       ),
     );
     for (const hit of hits) {
@@ -134,14 +139,14 @@ export async function runSearch() {
     const path = isDir ? result.slice(0, -1) : result;
     return h(
       "a",
-      { class: "row hit", href: appUrl(path), title: path, onclick: closeDrawer },
+      { class: "row hit", href: appUrl(path), title: visiblePath(path), onclick: closeDrawer },
       h(
         "span",
         { class: "top" },
         icon(iconFor({ name: baseName(path), dir: isDir })),
         h("span", { class: "label" }, markMatches(baseName(path), tokens)),
       ),
-      parentOf(path) && h("span", { class: "where" }, h("bdi", null, parentOf(path))),
+      visiblePath(parentOf(path)) && h("span", { class: "where" }, h("bdi", null, visiblePath(parentOf(path)))),
     );
   });
   if (!rows.length) {
@@ -171,7 +176,8 @@ export function showFooter(info) {
   let text = info.indexing ? `Indexing… ${count} items` : `${count} items indexed`;
   if (info.truncated) text += " (index full)";
   $("#foot-text").textContent = text;
-  $("#foot-text").title = state.config.root;
+  $("#foot-text").title =
+    (state.config.workspaces || []).map((workspace) => workspace.root).join("\n") || state.config.root;
 }
 
 export async function watchIndexing() {

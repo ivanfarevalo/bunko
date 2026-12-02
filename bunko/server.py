@@ -27,7 +27,7 @@ from . import __version__
 from .access import DENIED_PAGE, LOGIN_PAGE, PAGE_CSP, Access
 from .index import SearchIndex
 from .office import Office, OfficeError
-from .paths import Blocked, Root, natural_key
+from .paths import Blocked, Workspaces, natural_key
 from .places import PlaceError
 
 PREFIX = "/__bunko/"
@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "bunko/" + __version__
     timeout = 120
 
-    root: Root
+    root: Workspaces
     index: SearchIndex
     access = Access()
     contents = None  # ContentSearch
@@ -240,6 +240,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/" and not in_frame:
             return self.shell()
         try:
+            self.root.split(path)
+        except Blocked:
+            return self.redirect(self.in_workspace(url))
+        try:
             real = self.root.resolve(path)
         except Blocked:
             return self.not_found()
@@ -250,6 +254,19 @@ class Handler(BaseHTTPRequestHandler):
                 real, kind=content_type(path)
             )  # by the requested name: a symlink's target may have none
         return self.not_found()
+
+    def in_workspace(self, url) -> str:
+        """Where a path without a workspace name belongs: a link from before workspaces, or a root-absolute link in
+        a served page (/img/a.png). It's taken to be in the workspace of the page that asked for it, else the
+        first one."""
+        referer = urlsplit(self.headers.get("Referer") or "")
+        name = self.root.first
+        if referer.netloc == self.headers.get("Host"):
+            first = unquote(referer.path).lstrip("/").split("/", 1)[0]
+            if first in self.root.roots:
+                name = first
+        target = "/" + quote(name) + "/" + url.path.lstrip("/")
+        return target + ("?" + url.query if url.query else "")
 
     def refuse(self, decision, path: str, navigating: bool) -> None:
         status = (
@@ -320,19 +337,40 @@ class Handler(BaseHTTPRequestHandler):
             return getattr(self, ENDPOINTS[name])(query)
         if name not in PATH_ENDPOINTS:
             return self.not_found()
+        path = _arg(query, "path")
+        if not path.strip("/"):
+            return self.top(name)
         try:
-            real = self.root.resolve(_arg(query, "path"))
+            real = self.root.resolve(path)
             info = os.stat(real)
+            self.serving = self.root.root_of(path)
         except (Blocked, OSError):
             return self.send_error_json("not found", HTTPStatus.NOT_FOUND)
         return getattr(self, PATH_ENDPOINTS[name])(real, info, query)
+
+    def top(self, endpoint: str) -> None:
+        """The top level, above the workspaces: a folder that lists them."""
+        if endpoint == "stat":
+            return self.send_json({"type": "dir", "size": 0, "mtime": 0})
+        if endpoint != "list":
+            return self.send_error_json("not found", HTTPStatus.NOT_FOUND)
+        entries = []
+        for name, root in self.root.roots.items():
+            try:
+                mtime = os.stat(root.real).st_mtime
+            except OSError:
+                continue
+            entries.append({"name": name, "dir": True, "size": 0, "mtime": mtime})
+        return self.send_json({"entries": entries})
 
     def api_config(self, query: dict) -> None:
         self.send_json(
             {
                 "version": __version__,
-                "root": self.root.real,
-                "name": os.path.basename(self.root.real) or self.root.real,
+                "workspaces": [
+                    {"name": name, "root": root.real} for name, root in self.root.roots.items()
+                ],
+                "name": self.root.first if len(self.root.roots) == 1 else "Bunko",
                 "host": socket.gethostname(),
                 "hidden": self.root.show_hidden,
                 "access": {"mode": self.access.mode, "user": self.user},
@@ -451,11 +489,11 @@ class Handler(BaseHTTPRequestHandler):
         entries = []
         with os.scandir(real) as scan:
             for entry in scan:
-                if not self.root.visible(entry.name):
+                if not self.serving.visible(entry.name):
                     continue
                 try:
                     info = entry.stat()
-                    if entry.is_symlink() and not self.root.allowed_target(
+                    if entry.is_symlink() and not self.serving.allowed_target(
                         os.path.realpath(entry.path)
                     ):
                         continue
@@ -531,8 +569,8 @@ class Handler(BaseHTTPRequestHandler):
             length -= len(block)
 
 
-def make_handler(root: Root, index: SearchIndex, **services) -> type:
-    """A Handler subclass bound to one served folder and its services."""
+def make_handler(root: Workspaces, index: SearchIndex, **services) -> type:
+    """A Handler subclass bound to the served workspaces and their services."""
     services.setdefault("office", Office())
     return type("BoundHandler", (Handler,), {"root": root, "index": index, **services})
 

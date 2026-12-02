@@ -132,13 +132,12 @@ class ContentSearch:
             command.append("--hidden")
         for name in self.skip_dirs:
             command += ["--glob", f"!**/{name}/**"]
-        command += ["--", query, "."]
+        roots = {root.real: name for name, root in self.root.roots.items()}
+        command += ["--", query, *roots]
         hits = []
         partial = False
         deadline = time.monotonic() + BUDGET
-        process = subprocess.Popen(
-            command, cwd=self.root.real, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-        )
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             for raw in process.stdout:
                 if time.monotonic() > deadline:
@@ -155,7 +154,10 @@ class ContentSearch:
                 line = data["lines"].get("text")
                 if rel is None or line is None:  # not valid UTF-8
                     continue
-                rel = rel[2:] if rel.startswith("./") else rel
+                found = self.root.find(rel)  # rg prints paths under the folders it was given
+                if found is None:
+                    continue
+                rel = found[0] + "/" + found[1]
                 if not self._allowed(rel):
                     continue
                 encoded = line.encode("utf-8", "surrogateescape")

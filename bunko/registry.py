@@ -26,12 +26,13 @@ def _record_path(pid: int) -> str:
     return os.path.join(_folder(), f"{pid}.json")
 
 
-def register(root: str, show_hidden: bool, bind: str, port: int, url: str) -> str:
-    """Record this process's server, and return the record's path."""
+def register(workspaces: list, show_hidden: bool, bind: str, port: int, url: str) -> str:
+    """Record this process's server and its workspaces ([(name, folder), ...]), and return the record's path."""
     path = _record_path(os.getpid())
     record = {
         "pid": os.getpid(),
-        "root": root,
+        "root": workspaces[0][1],  # read by Bunko before 0.6, which serves one folder
+        "workspaces": [{"name": name, "root": root} for name, root in workspaces],
         "hidden": show_hidden,
         "bind": bind,
         "port": port,
@@ -104,31 +105,50 @@ def server_for(path: str, records: list):
     return _inside(path, records) or _through_link(os.path.realpath(path), records)
 
 
+def _served(records: list):
+    """(record, workspace name or None, folder) for every folder the running servers serve."""
+    for record in records:
+        listed = record.get("workspaces")
+        if listed:
+            for workspace in listed:
+                yield record, workspace["name"], workspace["root"]
+        else:  # a server from before workspaces
+            yield record, None, record["root"]
+
+
+def _joined(name, rel: str) -> str:
+    return rel if name is None else name if not rel else f"{name}/{rel}"
+
+
 def _inside(path: str, records: list):
     best = None
     for candidate in {os.path.abspath(path), os.path.realpath(path)}:
-        for record in records:
-            root = record["root"]
+        for record, name, root in _served(records):
             try:
                 inside = os.path.commonpath([root, candidate]) == root
             except ValueError:
                 continue  # different drives on Windows
-            if inside and (best is None or len(root) > len(best[0]["root"])):
+            if inside and (best is None or len(root) > best[2]):
                 rel = os.path.relpath(candidate, root)
-                best = (record, "" if rel == "." else rel.replace(os.sep, "/"))
-    return best
+                best = (
+                    record,
+                    _joined(name, "" if rel == "." else rel.replace(os.sep, "/")),
+                    len(root),
+                )
+    return best[:2] if best else None
 
 
 def _through_link(real: str, records: list):
-    for record in records:
-        for link, target in linked_folders(record["root"]):
+    for record, name, root in _served(records):
+        for link, target in linked_folders(root):
             try:
                 inside = os.path.commonpath([target, real]) == target
             except ValueError:
                 continue
             if inside:
                 rest = os.path.relpath(real, target)
-                return record, link if rest == "." else link + "/" + rest.replace(os.sep, "/")
+                rel = link if rest == "." else link + "/" + rest.replace(os.sep, "/")
+                return record, _joined(name, rel)
     return None
 
 

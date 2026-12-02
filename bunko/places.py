@@ -60,12 +60,16 @@ _OPS = {
 
 
 class Places:
-    """The places for one served folder, stored as JSON with a section per user."""
+    """The places for a server's workspaces, stored as JSON with a section per user.
+
+    Kept in the file of the first workspace's folder, so a server keeps the places it had before workspaces.
+    Paths start with a workspace name."""
 
     def __init__(self, root, directory: str | None = None):
         self.root = root
         folder = directory or os.path.join(config_dir(), "state")
-        key = hashlib.sha1(root.real.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+        home = root.roots[root.first].real
+        key = hashlib.sha1(home.encode("utf-8", "surrogateescape")).hexdigest()[:16]
         self.path = os.path.join(folder, key + ".json")
         self.lock = threading.Lock()
         self.data = self._load()
@@ -77,10 +81,32 @@ class Places:
             with open(self.path) as handle:
                 data = json.load(handle)
             if isinstance(data, dict) and isinstance(data.get("users"), dict):
-                return data
+                return self._in_workspaces(data)
         except (OSError, ValueError):
             pass
-        return {"root": self.root.real, "users": {}}
+        return {"root": self.root.roots[self.root.first].real, "users": {}, "workspaces": True}
+
+    def _in_workspaces(self, data: dict) -> dict:
+        """Places saved before workspaces had paths inside one folder: put them under the first workspace."""
+        if data.get("workspaces"):
+            return data
+        name = self.root.first
+
+        def moved(path):
+            return f"{name}/{path}" if path else name
+
+        for entry in data["users"].values():
+            for item in entry.get("recent", []):
+                item["path"] = moved(item.get("path", ""))
+            entry["favorites"] = [moved(path) for path in entry.get("favorites", [])]
+            entry["nicknames"] = {
+                moved(path): nick for path, nick in entry.get("nicknames", {}).items()
+            }
+            entry["tags"] = {
+                tag: [moved(path) for path in paths] for tag, paths in entry.get("tags", {}).items()
+            }
+        data["workspaces"] = True
+        return data
 
     def _save(self) -> None:
         write_private(self.path, json.dumps(self.data, indent=1, sort_keys=True))

@@ -68,9 +68,17 @@ class SearchIndex:
             self.building = False
 
     def _walk(self, found: list) -> bool:
-        """Fill `found`; return True if it stopped at MAX_PATHS."""
-        seen = {self.root.real}
-        stack = [(self.root.real, "")]
+        """Fill `found` with every workspace's paths, each starting with its name; return True if it stopped at
+        MAX_PATHS."""
+        for name, root in self.root.roots.items():
+            found.append((name + "/", name.lower()))
+            if self._walk_root(root, name + "/", found):
+                return True
+        return False
+
+    def _walk_root(self, root, prefix: str, found: list) -> bool:
+        seen = {root.real}
+        stack = [(root.real, prefix)]
         while stack:
             real, rel = stack.pop()
             try:
@@ -78,7 +86,7 @@ class SearchIndex:
             except OSError:
                 continue
             for entry in entries:
-                if not self.root.visible(entry.name):
+                if not root.visible(entry.name):
                     continue
                 try:
                     is_dir = entry.is_dir()
@@ -87,7 +95,7 @@ class SearchIndex:
                 target = entry.path
                 if entry.is_symlink():
                     target = os.path.realpath(entry.path)
-                    if not self.root.allowed_target(target):
+                    if not root.allowed_target(target):
                         continue
                 if len(found) >= MAX_PATHS:
                     return True
