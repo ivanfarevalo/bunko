@@ -62,14 +62,20 @@ class Case(unittest.TestCase):
         return (json.loads(text) if text.strip() else None), code, err.getvalue()
 
     def init(self, *extra):
-        return self.run_doc("init", "--root", str(self.root), *extra)[0]
+        """Set up the way an older setup reads: an experiments folder, with the simple layout unless given."""
+        if "--experiment-layout" not in extra:
+            extra = ("--experiment-layout", "simple", *extra)
+        return self.run_doc("init", "--experiments", str(self.root), *extra)[0]
 
 
 class Settings(Case):
     def test_defaults_before_setup(self):
         settings = config.Settings()
         self.assertFalse(settings.configured)
-        self.assertEqual(settings.root, str(self.dir / "home" / "reports"))
+        self.assertIsNone(settings.experiments)  # until set up
+        self.assertEqual(
+            (settings.data["layout"], settings.data["experiment_layout"]), ("project", "experiment")
+        )
         self.assertEqual(
             sorted(settings.data["kinds"]),
             ["explainer", "proposal", "results", "review", "status", "write-up"],
@@ -79,10 +85,7 @@ class Settings(Case):
     def test_init_writes_every_setting(self):
         out = self.init()
         saved = json.loads(pathlib.Path(out["saved"]).read_text())
-        self.assertEqual(
-            {key: saved[key] for key in ("root", "layout", "theme", "fonts")},
-            {"root": str(self.root), "layout": "simple", "theme": "house", "fonts": "web"},
-        )
+        self.assertEqual(saved, {"experiments": str(self.root), "experiment_layout": "simple"})
         self.assertNotIn("guidelines", saved)  # built in, so improvements reach existing users
         self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o600)
         self.assertTrue(config.Settings().configured)
@@ -91,12 +94,14 @@ class Settings(Case):
         self.init()
         project = self.work / ".bunko"
         project.mkdir()
-        (project / "doc.json").write_text(json.dumps({"root": "out", "kinds": {"explainer": None}}))
+        (project / "doc.json").write_text(
+            json.dumps({"experiments": "out", "kinds": {"explainer": None}})
+        )
         (self.work / "deep").mkdir()
         settings = config.Settings(str(self.work / "deep"))
         self.assertEqual(
-            settings.root, str(self.work / "out")
-        )  # relative to the project, not the cwd
+            settings.experiments, str(self.work / "out")
+        )  # relative to the folder that set it, not the cwd
         self.assertNotIn("explainer", settings.data["kinds"])
         self.assertIn("results", settings.data["kinds"])
 
@@ -118,12 +123,15 @@ class OldSettingsFile(Case):
         old = self.dir / "config" / "bunko" / "report.json"
         old.parent.mkdir(parents=True)
         old.write_text(json.dumps({"root": str(self.root), "layout": "experiment"}))
-        self.assertEqual(config.Settings().data["layout"], "experiment")
+        self.assertEqual(config.Settings().data["experiment_layout"], "experiment")
         saved, _, _ = self.run_doc("config", "set", "theme", "brief")
         new = self.dir / "config" / "bunko" / "doc.json"
         self.assertEqual(saved["saved"], str(new))
         self.assertFalse(old.exists())
-        self.assertEqual(json.loads(new.read_text())["layout"], "experiment")
+        self.assertEqual(
+            json.loads(new.read_text()),
+            {"experiments": str(self.root), "experiment_layout": "experiment", "theme": "brief"},
+        )  # root and layout, in today's names
         self.assertEqual(os.stat(new).st_mode & 0o777, 0o600)
 
     def test_the_old_command_name_still_works(self):
@@ -165,7 +173,7 @@ class Scopes(Case):
         self.assertIn("clips", here.data["kinds"])  # kinds from further out still apply
         self.assertEqual(here.sources["guidelines"], str(one / ".bunko" / "doc.json"))
         self.assertEqual(here.sources["kinds.clips"], str(self.company / ".bunko" / "doc.json"))
-        self.assertEqual(here.sources["theme"], config.user_path())
+        self.assertEqual(here.sources["experiments"], config.user_path())
         self.assertEqual(here.sources["kinds.results"], "built-in")
         other = config.Settings(str(self.experiments / "two"))
         self.assertEqual(other.data["guidelines"], "Company rules")
@@ -210,7 +218,7 @@ class Scopes(Case):
             shown["scopes"], [config.user_path(), str(self.company / ".bunko" / "doc.json")]
         )
         self.assertEqual(shown["from"]["theme"], str(self.company / ".bunko" / "doc.json"))
-        self.assertEqual(shown["from"]["root"], config.user_path())
+        self.assertEqual(shown["from"]["experiments"], config.user_path())
 
     def test_the_real_path_behind_a_symlinked_root_gets_the_same_settings(self):
         drive = self.dir / "drive"
@@ -254,7 +262,7 @@ class Scopes(Case):
         self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
         os.chdir(drive / "exp1")  # the real path, as a shell might report it
         result, _, _ = self.run_doc("new", "explainer", "Gates")
-        self.assertEqual(result["workspace"], str(self.experiments / "exp1"))
+        self.assertEqual(result["folder"], str(self.experiments / "exp1"))
         self.assertEqual(result["theme"], "brief")
 
 
@@ -311,13 +319,82 @@ class Kinds(Case):
         self.assertIn("--description", err)
 
 
+class ProjectsAndExperiments(Case):
+    """Documents go to the closest experiment or project above the working folder, as git finds a repo."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.dir / "app"
+        (self.repo / "src" / "deep").mkdir(parents=True)
+
+    def test_a_project_is_marked_and_found_from_anywhere_inside(self):
+        marked, _, _ = self.run_doc("project", str(self.repo))
+        self.assertEqual(marked["project"], str(self.repo))
+        os.chdir(self.repo / "src" / "deep")
+        result, _, _ = self.run_doc("new", "explainer", "How it works")
+        self.assertEqual((result["in"], result["folder"]), ("project", str(self.repo)))
+        self.assertEqual(result["layout"], "project")
+        self.assertEqual(result["document"], str(self.repo / "reports" / "how-it-works.html"))
+        self.assertEqual(result["files_created"], [])  # a repo's own files are left alone
+        self.assertFalse((self.repo / "README.md").exists())
+
+    def test_an_experiment_inside_a_project_is_closer(self):
+        self.run_doc(
+            "project",
+            str(self.repo),
+            "--experiments",
+            "experiments",
+            "--experiment-layout",
+            "experiment",
+        )
+        os.chdir(self.repo / "src")
+        started, _, _ = self.run_doc("new", "results", "Speed", "--experiment", "rate study")
+        exp = pathlib.Path(started["folder"])
+        self.assertEqual((started["in"], started["created"]), ("experiment", True))
+        self.assertEqual(exp.parent, self.repo / "experiments")
+        self.assertTrue(exp.name.endswith("_rate-study"))
+        self.assertTrue((exp / "README.md").exists())  # a new experiment gets its starter files
+        os.chdir(exp / "report")
+        inside, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual((inside["in"], inside["folder"]), ("experiment", str(exp)))
+        os.chdir(self.repo / "src")
+        outside, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual((outside["in"], outside["folder"]), ("project", str(self.repo)))
+
+    def test_a_workspace_with_an_experiments_folder_needs_no_project(self):
+        team = self.dir / "team"
+        (team / "tools").mkdir(parents=True)
+        self.run_doc("config", "set", "experiments", "experiments", "--scope", str(team))
+        os.chdir(team / "tools")  # a repo in the workspace, not a project
+        _, _, err = self.run_doc("new", "status", "Week", ok=False)
+        self.assertIn("--experiment NAME", err)
+        made, _, _ = self.run_doc("new", "status", "Week", "--experiment", "gate tuning")
+        self.assertEqual(pathlib.Path(made["folder"]).parent, team / "experiments")
+        again, _, _ = self.run_doc("new", "explainer", "Gate", "--experiment", "gate tuning")
+        self.assertEqual(again["folder"], made["folder"])  # found again by name
+
+    def test_older_settings_and_names_keep_working(self):
+        old = self.dir / "config" / "bunko" / "doc.json"
+        old.parent.mkdir(parents=True)
+        old.write_text(json.dumps({"root": str(self.root), "layout": "experiment"}))
+        made, _, _ = self.run_doc("new", "status", "Week", "--workspace", "gate")
+        self.assertEqual(pathlib.Path(made["folder"]).parent, self.root)
+        self.assertEqual(made["layout"], "experiment")
+        page = pathlib.Path(made["document"])
+        page.write_text(page.read_text().replace('name="bunko:folder"', 'name="bunko:workspace"'))
+        listed, _, _ = self.run_doc("list", made["folder"])
+        self.assertEqual(listed["documents"][0]["folder"], pathlib.Path(made["folder"]).name)
+        shown, _, _ = self.run_doc("config", "set", "root", str(self.dir / "elsewhere"))
+        self.assertEqual(shown["experiments"], str(self.dir / "elsewhere"))
+
+
 class Layouts(Case):
     def test_add_and_use(self):
         self.init()
         self.run_doc(
             "layout", "add", "client", "--folder", "{slug}", "--subdirs", "out", "--place", "*=out"
         )
-        self.run_doc("layout", "use", "client")
+        self.run_doc("layout", "use", "client", "--experiments")
         result, _, _ = self.run_doc("new", "write-up", "Kickoff", "--workspace", "Acme")
         self.assertEqual(result["document"], str(self.root / "acme" / "out" / "kickoff.html"))
 
@@ -364,7 +441,7 @@ class Workspaces(Case):
         result, _, _ = self.run_doc(
             "new", "explainer", "How the Gate Works!", "--workspace", "Gate tuning"
         )
-        self.assertTrue(result["workspace_created"])
+        self.assertTrue(result["created"])
         self.assertEqual(
             result["document"], str(self.root / "gate-tuning" / "how-the-gate-works.html")
         )
@@ -378,7 +455,7 @@ class Workspaces(Case):
         self.assertEqual(result["audience"], "a smart newcomer")
 
     def test_project_layout(self):
-        self.init("--layout", "project")
+        self.init("--experiment-layout", "project")
         result, _, _ = self.run_doc("new", "proposal", "Move to Tailscale", "--workspace", "infra")
         notes, _, _ = self.run_doc("new", "write-up", "Kickoff", "--workspace", "infra")
         folder = self.root / "infra"
@@ -388,7 +465,7 @@ class Workspaces(Case):
         self.assertIn("**Purpose:**", (folder / "README.md").read_text())
 
     def test_experiment_layout_places_and_builder(self):
-        self.init("--layout", "experiment")
+        self.init("--experiment-layout", "experiment")
         with mock.patch.object(
             workspace, "today", return_value=workspace.datetime.date(2026, 11, 28)
         ):
@@ -410,7 +487,7 @@ class Workspaces(Case):
         )  # paths relative to the script, so the workspace can move
         self.assertIn('"title": "Question and setup"', builder)
         self.assertEqual(notes["document"], str(folder / "notes" / "session.html"))
-        self.assertEqual(notes["workspace"], str(folder))  # the dated folder is found again by name
+        self.assertEqual(notes["folder"], str(folder))  # the dated folder is found again by name
 
     def test_existing_reports_are_never_overwritten(self):
         self.init()
@@ -423,12 +500,12 @@ class Workspaces(Case):
     def test_current_workspace_from_the_working_folder(self):
         self.init()
         first, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
-        os.chdir(pathlib.Path(first["workspace"]))
+        os.chdir(pathlib.Path(first["folder"]))
         result, _, _ = self.run_doc("new", "explainer", "More")
-        self.assertEqual(result["workspace"], first["workspace"])
+        self.assertEqual(result["folder"], first["folder"])
         os.chdir(self.work)
         _, _code, err = self.run_doc("new", "explainer", "More", ok=False)
-        self.assertIn("Not inside a workspace", err)
+        self.assertIn("Not inside an experiment or a project", err)
 
     def test_unknown_kind(self):
         self.init()
@@ -445,7 +522,7 @@ class Workspaces(Case):
             .replace('"bunko:updated" content="', '"bunko:updated" content="9')
         )
         pathlib.Path(b["document"]).write_text(text)
-        (pathlib.Path(a["workspace"]) / "plain.html").write_text("<p>not a report</p>")
+        (pathlib.Path(a["folder"]) / "plain.html").write_text("<p>not a report</p>")
         listed, _, _ = self.run_doc("list", "w")
         self.assertEqual([item["title"] for item in listed["documents"]], ["Newer", "Older"])
         self.assertEqual(listed["documents"][1]["kind"], "write-up")

@@ -8,7 +8,7 @@ hand with `bunko doc`.
 - [With an agent: /bunko](#with-an-agent-bunko)
 - [Settings](#settings)
 - [Document kinds](#document-kinds)
-- [Workspaces and layouts](#workspaces-and-layouts)
+- [Projects, experiments, and layouts](#projects-experiments-and-layouts)
 - [Themes](#themes)
 - [Commands](#commands)
 - [Documents built from data](#documents-built-from-data)
@@ -31,7 +31,7 @@ update, proposal, or review. The agent does the following:
    with the skill, and offers a replacement. It changes nothing without your
    yes.
 2. **Picks a kind of document,** or asks you, and can add a new kind.
-3. **Finds or creates the workspace and the file.** If a document with that
+3. **Finds the experiment or project, and the file.** If a document with that
    title exists, it updates that one rather than making a second.
 4. **Gives you the Bunko link right away,** so you can watch the document fill
    in.
@@ -62,14 +62,15 @@ comes from. A folder's `.bunko/themes/` holds themes for the documents under it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `root` | `~/reports` | Where new workspaces are created. In a project file, a relative path is relative to the project. |
-| `layout` | `simple` | How new workspaces are laid out |
+| `experiments` | none | The experiments folder, where new experiments go. A relative path is relative to the folder whose settings set it. (Before 0.5: `root`.) |
+| `experiment_layout` | `experiment` | How new experiments are laid out |
+| `layout` | `project` | How projects are laid out: where their documents go |
 | `theme` | `house` | The page's structure (see [Styles and themes](#styles-and-themes)) |
 | `style` | `house` | Colors and fonts |
 | `fonts` | `web` | `web` loads the theme's fonts from Google Fonts; `system` uses only fonts already on the reader's computer |
 | `guidelines` | well organized, visual, interactive where it helps | Guidelines for every document, ahead of the layout's and the kind's |
 | `kinds` | six, see below | Types of document, merged by name across the levels |
-| `layouts` | simple, project, experiment | Workspace layouts, merged by name |
+| `layouts` | simple, project, experiment | Folder layouts, merged by name |
 
 Change them with the commands, which save to your own file unless you pass
 `--scope FOLDER` (or `--project`, the nearest scope at or above the working
@@ -102,7 +103,7 @@ A kind is defined by:
 | `guidelines` | Free text for the agent: what to lead with, length, visuals, interactivity |
 | `sections` | The outline a new document starts with |
 | `file` | File name pattern, with `{slug}`, `{date}`, and `{kind}`. Default `{slug}.html`, from the title. |
-| `place` | The folder inside the workspace. Default: the layout decides. |
+| `place` | The folder inside the project or experiment. Default: the layout decides. |
 | `builder` | Whether a script builds the document from data. See [below](#documents-built-from-data). |
 | `theme` | A theme for this kind only. Status uses `brief`. |
 
@@ -112,14 +113,45 @@ bunko doc kind add weekly --description "Weekly status for my manager" \
   --guidelines "One page, plain language" --sections "Done,Next,Risks" --theme brief
 ```
 
-## Workspaces and layouts
+## Projects, experiments, and layouts
 
-A workspace is the folder for one piece of work. A layout is its starting
-point: how it's named, the folders and files it begins with, and where each
-kind of document goes. Agents add files and folders as the work needs them, and
-you can rearrange freely. How the work itself is done (running code,
-recording runs) belongs in your agent's instructions, such as a `CLAUDE.md`
-in the workspace, not in the layout.
+Three words for three things:
+
+| | What it is | Examples |
+|---|---|---|
+| **Workspace** | A folder Bunko serves | `~/work`, `~/notes` |
+| **Project** | A folder marked as one, usually a repo. Its documents go inside it, by its layout. | `~/work/app` |
+| **Experiment** | A dated folder in an **experiments folder**, with its own documents | `~/work/experiments/20261202_gate-tuning` |
+
+A document goes to the **closest experiment or project** above the folder the
+agent works in, found the way git finds a repo. Projects are optional: a
+workspace can just have an experiments folder. And a project can have its own:
+
+```
+~/work/app/                        project (documents in reports/)
+├── .bunko/doc.json                {"project": true, "experiments": "experiments"}
+├── reports/
+└── experiments/                   experiments folder
+    └── 20261202_gate-tuning/      experiment (documents in report/)
+```
+
+Working in `app/src/` puts documents in `app/reports/`; working in the
+experiment puts them in its `report/`. Outside both, `/bunko` asks: an
+existing experiment, a new one, or setting the repo up as a project.
+
+```bash
+bunko doc project                                  # mark this folder as a project
+bunko doc project ~/work/app --experiments experiments
+bunko doc config set experiments ~/work/experiments --scope ~/work   # a workspace's experiments folder
+```
+
+A layout is a folder's starting point: how a new experiment is named, the
+folders and files it begins with, and where each document kind goes. Projects
+use the `layout` setting, experiments `experiment_layout`. Agents add files and
+folders as the work needs them, and you can rearrange freely. How the work
+itself is done (running code, recording runs) belongs in your agent's
+instructions, such as a `CLAUDE.md`, not in the layout. Marking a project never
+adds files to it; a new experiment gets its layout's starter files.
 
 | Layout | Folder | Starts with | Documents | Builders | Document files |
 |---|---|---|---|---|---|
@@ -133,16 +165,17 @@ layout asks it to:
 - save plans as `PLAN.md` and notes in `notes/`;
 - build documents from `results/` and `runs/`, and say which runs they used.
 
-`bunko doc new` uses the workspace you're in when the working folder is
-inside the root. Otherwise you name one with `--workspace`. An existing folder
-whose name ends with the name's slug is reused, so `gate tuning` finds
-`20261128_gate-tuning`. A path works too.
+`bunko doc new` uses the experiment or project you're in. Otherwise you name an
+experiment with `--experiment`: an existing folder whose name ends with the
+name's slug is reused, so `gate tuning` finds `20261128_gate-tuning`, and
+otherwise a new one starts in the experiments folder. `--in FOLDER` names any
+project or experiment by path.
 
 Save a variation as your own layout, leaving the original untouched:
 
 ```bash
 bunko doc layout add mine --from experiment --data report/assets --guidelines "…"
-bunko doc layout use mine
+bunko doc layout use mine --experiments     # for new experiments; without the flag, for projects
 ```
 
 ## Styles and themes
@@ -226,20 +259,21 @@ Every command prints JSON.
 
 | Command | Does |
 |---|---|
-| `bunko doc init [--root R] [--layout L] [--theme T] [--fonts F]` | First-time setup |
-| `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `root`, `layout`, `theme`, `fonts`, `guidelines` |
+| `bunko doc init [--experiments F] [--experiment-layout L] [--layout L] [--style S] [--theme T] [--fonts F]` | First-time setup |
+| `bunko doc project [FOLDER] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder (default: this one) as a project |
+| `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `experiments`, `experiment_layout`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |
 | `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts |
 | `bunko doc style list\|new\|use` | Manage styles: colors and fonts |
 | `bunko doc theme list\|new\|use` | Manage themes: the page's structure |
-| `bunko doc new KIND "Title" [--workspace W]` | Find or create the workspace and document, never overwriting one. Prints the paths, the guidelines and audience, the document's data folder, and the Bunko link. |
-| `bunko doc list [WORKSPACE]` | The documents in a workspace, newest first |
+| `bunko doc new KIND "Title" [--experiment NAME \| --in FOLDER]` | Find the experiment or project (or start an experiment) and the document, never overwriting one. Prints the paths, the guidelines and audience, the document's data folder, and the Bunko link. |
+| `bunko doc list [NAME \| FOLDER]` | The documents in an experiment or project, newest first |
 | `bunko doc check [--fix] FILE` | Check the contents, links, and paths; `--fix` rebuilds the contents list. Exits 1 on errors. |
 | `bunko doc render SPEC -o FILE` | Render a page from a JSON spec, for builder scripts |
 | `bunko doc sample [-o FILE] [--theme T] [--style S]` | Write a sample document that shows every building block, in your style: a first look, or a preview while designing a style |
 | `bunko doc restyle [--dry-run] [--style S] FILE…` | Update documents to the current version of their theme and style, or switch their style, keeping their content |
 
-Every document carries `<meta name="bunko:…">` tags (kind, theme, workspace,
+Every document carries `<meta name="bunko:…">` tags (kind, theme, style, folder,
 status, created, updated), which `list` and the byline read. It also has a collapsed
 "How this was made" panel at the end.
 
@@ -249,7 +283,7 @@ Kinds with `builder` set, such as results and review, get a script in the
 layout's builders folder (`report/build/<name>.py` in the experiment layout).
 The script reads your data, makes the tables and figures, and renders the page
 through `bunko doc render`. Its paths are relative to itself, so the
-workspace can move. Rerun it whenever the data changes:
+folder can move. Rerun it whenever the data changes:
 
 ```bash
 python3 report/build/speed_vs_accuracy.py

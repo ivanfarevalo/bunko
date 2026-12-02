@@ -1,4 +1,10 @@
-"""Workspaces and the documents in them: where a document goes, and what's already there."""
+"""Where a document goes, and what's already there.
+
+Documents belong to the closest experiment or project above the working folder, found the way git finds a repo:
+- a project is a folder marked as one ("project": true in its .bunko/doc.json), such as a repo;
+- an experiment is a folder in an experiments folder (the "experiments" setting), such as a dated study.
+Whichever is closer wins, so an experiment inside a project's experiments folder gets the experiment's documents.
+"""
 
 from __future__ import annotations
 
@@ -33,49 +39,90 @@ def folder_name(pattern: str, name: str) -> str:
         ) from error
 
 
-def current(settings: Settings, cwd: str | None = None) -> str | None:
-    """The workspace the working folder is in: the top-level folder under the root."""
-    here = os.path.realpath(cwd or os.getcwd())
-    root = os.path.realpath(settings.root)
-    if here == root or os.path.commonpath([root, here]) != root:
+def _inside(path: str, folder: str) -> bool:
+    try:
+        return os.path.commonpath([folder, path]) == folder
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def experiment_of(settings: Settings, path: str) -> str | None:
+    """The experiment a path is in: its top folder in the experiments folder, kept under the folder as configured
+    (not its real path), so links and scopes see it where the server does."""
+    experiments = settings.experiments
+    if not experiments:
         return None
-    # Under the root as configured, not its real path, so links and folder scopes see it where the server does.
-    return os.path.join(settings.root, os.path.relpath(here, root).split(os.sep)[0])
+    here, real = os.path.realpath(path), os.path.realpath(experiments)
+    if here == real or not _inside(here, real):
+        return None
+    return os.path.join(experiments, os.path.relpath(here, real).split(os.sep)[0])
 
 
-def resolve(settings: Settings, workspace: str | None, cwd: str | None = None):
-    """(path, exists) for a workspace given as a path, a name, or the current folder."""
-    if workspace is None:
-        path = current(settings, cwd)
-        return (path, True) if path else (None, False)
-    expanded = os.path.expanduser(workspace)
-    if os.sep in workspace or os.path.isdir(expanded):
-        path = os.path.abspath(expanded)
-        return path, os.path.isdir(path)
-    existing = match(settings, workspace)
-    if existing:
-        return existing, True
-    path = os.path.join(settings.root, folder_name(settings.layout()["folder"], workspace))
-    return path, os.path.isdir(path)
+def current(cwd: str | None = None):
+    """(folder, "experiment" or "project") for the closest one at or above the working folder, or None."""
+    settings = Settings(cwd)
+    found = []
+    if settings.project:
+        found.append((settings.project, "project"))
+    experiment = experiment_of(settings, settings.start)
+    if experiment:
+        found.append((experiment, "experiment"))
+    return max(found, key=lambda item: len(os.path.realpath(item[0]))) if found else None
+
+
+def resolve(settings: Settings, experiment: str | None = None, folder: str | None = None, cwd=None):
+    """(path, exists, "experiment" or "project") for a named experiment, a folder given by path, or the closest
+    one to the working folder; (None, False, None) when there's none."""
+    if folder is not None:
+        path = os.path.abspath(os.path.expanduser(folder))
+        marked = Settings(path).project
+        if marked and os.path.realpath(marked) == os.path.realpath(path):
+            return path, True, "project"
+        return path, os.path.isdir(path), "experiment"
+    if experiment is not None:
+        if os.sep in experiment or os.path.isdir(os.path.expanduser(experiment)):
+            return resolve(settings, folder=experiment)
+        if not settings.experiments:
+            raise ConfigError(
+                "No experiments folder is set. Set one with `bunko doc config set experiments FOLDER`, "
+                "or work in a project (`bunko doc project`)."
+            )
+        existing = match(settings, experiment)
+        if existing:
+            return existing, True, "experiment"
+        layout = settings.layout(settings.data["experiment_layout"])
+        path = os.path.join(settings.experiments, folder_name(layout["folder"], experiment))
+        return path, os.path.isdir(path), "experiment"
+    found = current(cwd)
+    return (found[0], True, found[1]) if found else (None, False, None)
 
 
 def match(settings: Settings, name: str) -> str | None:
-    """An existing workspace under the root whose folder name is, or ends with, the name's slug."""
+    """An existing experiment whose folder name is, or ends with, the name's slug."""
     slug = slugify(name)
     try:
-        entries = sorted(os.listdir(settings.root), reverse=True)  # newest dated folder first
-    except OSError:
+        entries = sorted(
+            os.listdir(settings.experiments), reverse=True
+        )  # newest dated folder first
+    except (OSError, TypeError):
         return None
     for entry in entries:
         if entry in (slug, name) or entry.endswith("_" + slug):
-            path = os.path.join(settings.root, entry)
+            path = os.path.join(settings.experiments, entry)
             if os.path.isdir(path):
                 return path
     return None
 
 
+def at(path: str, what: str) -> Settings:
+    """The settings for documents in an experiment or project, with the layout that kind of folder uses."""
+    settings = Settings(path)
+    settings.layout_name = settings.data["experiment_layout" if what == "experiment" else "layout"]
+    return settings
+
+
 def create(settings: Settings, path: str) -> list:
-    """Make a workspace from the layout: its folders, and starter files such as README.md."""
+    """Make a new experiment (or folder) from its layout: its folders, and starter files such as README.md."""
     layout = settings.layout()
     os.makedirs(path, exist_ok=True)
     for sub in layout.get("subdirs", []):
@@ -93,26 +140,26 @@ def create(settings: Settings, path: str) -> list:
     return made
 
 
-def document_path(settings: Settings, workspace: str, kind: str, title: str) -> str:
+def document_path(settings: Settings, folder: str, kind: str, title: str) -> str:
     pattern = settings.kind(kind).get("file", "{slug}.html")
     name = pattern.format(slug=slugify(title), date=today().strftime("%Y%m%d"), kind=kind)
-    return os.path.join(workspace, settings.place(kind), name)
+    return os.path.join(folder, settings.place(kind), name)
 
 
 def stem(document: str) -> str:
     return os.path.splitext(os.path.basename(document))[0]
 
 
-def builder_path(settings: Settings, workspace: str, document: str) -> str:
+def builder_path(settings: Settings, folder: str, document: str) -> str:
     """The layout's builders folder, one script per document, named after it."""
     return os.path.join(
-        workspace, settings.folder_for("builders"), stem(document).replace("-", "_") + ".py"
+        folder, settings.folder_for("builders"), stem(document).replace("-", "_") + ".py"
     )
 
 
-def data_path(settings: Settings, workspace: str, document: str) -> str:
+def data_path(settings: Settings, folder: str, document: str) -> str:
     """The folder for one document's images, video, and other files."""
-    return os.path.join(workspace, settings.folder_for("data"), stem(document))
+    return os.path.join(folder, settings.folder_for("data"), stem(document))
 
 
 def git_commit(folder: str) -> str | None:
@@ -144,23 +191,32 @@ def link(path: str) -> str | None:
 
 
 def new(
-    settings: Settings, kind: str, title: str, workspace: str | None = None, cwd: str | None = None
+    settings: Settings,
+    kind: str,
+    title: str,
+    experiment: str | None = None,
+    folder: str | None = None,
+    cwd: str | None = None,
 ) -> dict:
-    """Find or create the workspace and the document file. Never overwrites a document."""
-    path, exists = resolve(settings, workspace, cwd)
+    """Find or create the experiment (or find the project) and the document file. Never overwrites a document."""
+    path, exists, what = resolve(settings, experiment, folder, cwd)
     if path is None:
+        where = settings.experiments
         raise ConfigError(
-            f"Not inside a workspace. Pass --workspace with a name (a new folder under {settings.root}) or a path."
+            "Not inside an experiment or a project. "
+            + (f"Pass --experiment NAME to find or start one in {where}, " if where else "")
+            + "pass --in FOLDER, or set this folder up as a project with `bunko doc project`."
         )
-    settings = Settings(path)  # the scopes that cover the workspace
+    settings = at(path, what)
     definition = settings.kind(kind)
     created = [] if exists else create(settings, path)
     document = document_path(settings, path, kind, title)
     result = {
-        "workspace": path,
-        "workspace_created": not exists,
+        "in": what,
+        "folder": path,
+        "created": not exists,
         "files_created": created,
-        "layout": settings.data["layout"],
+        "layout": settings.layout_name,
         "document": document,
         "existed": os.path.exists(document),
         "kind": kind,
@@ -181,12 +237,10 @@ def new(
     return result
 
 
-def scaffold(
-    settings: Settings, kind: str, title: str, workspace: str, builder: str | None
-) -> dict:
+def scaffold(settings: Settings, kind: str, title: str, folder: str, builder: str | None) -> dict:
     definition = settings.kind(kind)
     created = today().isoformat()
-    name = os.path.basename(workspace)
+    name = os.path.basename(folder)
     return {
         "title": title,
         "kicker": f"{name} · {kind}",
@@ -197,29 +251,27 @@ def scaffold(
         ],
         "meta": {
             "kind": kind,
-            "workspace": name,
+            "folder": name,
             "status": "draft",
             "created": created,
             "updated": created,
         },
-        "provenance": provenance(workspace, builder, created),
+        "provenance": provenance(folder, builder, created),
     }
 
 
-def provenance(workspace: str, builder: str | None, created: str) -> dict:
-    facts = {"Created": created, "Workspace": workspace}
+def provenance(folder: str, builder: str | None, created: str) -> dict:
+    facts = {"Created": created, "Folder": folder}
     if builder:
-        facts["Rebuild with"] = (
-            f"python3 {os.path.relpath(builder, workspace)}  (from the workspace folder)"
-        )
-    commit = git_commit(workspace)
+        facts["Rebuild with"] = f"python3 {os.path.relpath(builder, folder)}  (from that folder)"
+    commit = git_commit(folder)
     if commit:
         facts["Code at"] = commit
     return facts
 
 
 BUILDER = '''#!/usr/bin/env python3
-"""Build {document_name} from this workspace's data. Rerun it whenever the data changes."""
+"""Build {document_name} from this folder's data. Rerun it whenever the data changes."""
 
 import json
 import os
@@ -227,12 +279,12 @@ import pathlib
 import subprocess
 
 HERE = pathlib.Path(os.path.abspath(__file__)).parent  # not resolved: keep the path it was run by, symlinks and all
-WORKSPACE = pathlib.Path(os.path.normpath(HERE / {to_workspace}))
-DOCUMENT = WORKSPACE / {document}
+FOLDER = pathlib.Path(os.path.normpath(HERE / {to_folder}))
+DOCUMENT = FOLDER / {document}
 
 
 def sections():
-    """Each section: a title and its HTML. Read results from WORKSPACE; make tables, charts, and figures."""
+    """Each section: a title and its HTML. Read results from FOLDER; make tables, charts, and figures."""
     return {sections}
 
 
@@ -241,15 +293,15 @@ spec = {{
     "kicker": {kicker},
     "summary": "One-paragraph summary.",
     "sections": sections(),
-    "meta": {{"kind": {kind}, "workspace": WORKSPACE.name, "status": "draft"}},
-    "provenance": {{"Rebuild with": "python3 " + os.path.relpath(os.path.abspath(__file__), WORKSPACE)}},
+    "meta": {{"kind": {kind}, "folder": FOLDER.name, "status": "draft"}},
+    "provenance": {{"Rebuild with": "python3 " + os.path.relpath(os.path.abspath(__file__), FOLDER)}},
 }}
 subprocess.run(["bunko", "doc", "render", "-o", str(DOCUMENT)], input=json.dumps(spec), text=True, check=True)
 print(DOCUMENT)
 '''
 
 
-def write_builder(path: str, document: str, spec: dict, workspace: str) -> None:
+def write_builder(path: str, document: str, spec: dict, folder: str) -> None:
     """A starter script that renders the document from data, with paths relative to itself."""
     quote = json.dumps  # double-quoted string literals, valid in Python for these values
     rows = "".join(
@@ -261,10 +313,10 @@ def write_builder(path: str, document: str, spec: dict, workspace: str) -> None:
         out.write(
             BUILDER.format(
                 document_name=os.path.basename(document),
-                to_workspace=quote(
-                    os.path.relpath(workspace, os.path.dirname(path)).replace(os.sep, "/")
+                to_folder=quote(
+                    os.path.relpath(folder, os.path.dirname(path)).replace(os.sep, "/")
                 ),
-                document=quote(os.path.relpath(document, workspace).replace(os.sep, "/")),
+                document=quote(os.path.relpath(document, folder).replace(os.sep, "/")),
                 sections="[\n" + rows + "    ]",
                 title=quote(spec["title"]),
                 kicker=quote(spec["kicker"]),
@@ -274,15 +326,15 @@ def write_builder(path: str, document: str, spec: dict, workspace: str) -> None:
     os.chmod(path, 0o755)
 
 
-def documents(settings: Settings, workspace: str) -> list:
-    """The Bunko documents in a workspace (pages carrying bunko: meta tags), newest first."""
+def documents(settings: Settings, folder: str) -> list:
+    """The Bunko documents in a project or experiment (pages carrying bunko: meta tags), newest first."""
     found = []
-    for folder, dirs, files in os.walk(workspace):
+    for here, dirs, files in os.walk(folder):
         dirs[:] = [name for name in dirs if name not in SKIP_DIRS and not name.startswith(".")]
         for name in files:
             if not name.endswith((".html", ".htm")):
                 continue
-            path = os.path.join(folder, name)
+            path = os.path.join(here, name)
             info = read_meta(path)
             if info:
                 found.append(info)
@@ -297,6 +349,8 @@ def read_meta(path: str) -> dict | None:
     except OSError:
         return None
     meta = {key.lower(): unescape(value) for key, value in META.findall(head)}
+    if "workspace" in meta:  # its name before 0.5
+        meta.setdefault("folder", meta.pop("workspace"))
     if "kind" not in meta:
         return None
     title = TITLE.search(head)

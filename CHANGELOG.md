@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Projects and experiments.** A document goes to the closest experiment or
+  project above where the agent works, found the way git finds a repo:
+  - a **project** is a folder marked as one (`bunko doc project`), usually a
+    repo; its documents go inside it, by its layout, and every session there
+    finds the same settings;
+  - an **experiment** is a dated folder in an **experiments folder**, which a
+    workspace or a project sets (`experiments`).
+  Projects are optional, and marking one adds no files to it. `bunko doc new`
+  takes `--experiment NAME` or `--in FOLDER`; `layout use --experiments` sets
+  the layout for experiments.
+- Renamed: `root` is now the experiments folder (`experiments`), and the
+  layout it used is `experiment_layout`; `--workspace` is `--experiment`.
+  Older settings and flags keep working and mean what they did.
+
 ## 0.4.2
 
 A first look for new users.

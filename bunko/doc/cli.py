@@ -49,9 +49,22 @@ def build_parser() -> argparse.ArgumentParser:
         )
         return command
 
-    init = scoped("init", help="first-time setup: where workspaces go, the layout, and the theme")
-    init.add_argument("--root", help="folder that holds the workspaces (default ~/reports)")
-    init.add_argument("--layout", help="layout for new workspaces (default simple)")
+    init = scoped(
+        "init", help="first-time setup: the experiments folder, the layouts, and the style"
+    )
+    init.add_argument(
+        "--experiments",
+        "--root",
+        dest="experiments",
+        metavar="FOLDER",
+        help="the experiments folder, where new experiments go (--root: its name before 0.5)",
+    )
+    init.add_argument(
+        "--experiment-layout",
+        dest="experiment_layout",
+        help="layout for new experiments (default experiment)",
+    )
+    init.add_argument("--layout", help="layout for projects (default project)")
     init.add_argument("--theme", help="theme for documents (default house)")
     init.add_argument("--style", help="style: colors and fonts (default house)")
     init.add_argument(
@@ -60,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     settings = scoped("config", help="show or change settings")
     settings.add_argument("action", choices=["show", "set"])
-    settings.add_argument("key", nargs="?", choices=config.SCALARS)
+    settings.add_argument("key", nargs="?", choices=(*config.SCALARS, *config.OLD_KEYS))
     settings.add_argument("value", nargs="?")
     settings.add_argument(
         "--at", metavar="FOLDER", help="show the settings in effect for documents in this folder"
@@ -98,6 +111,12 @@ def build_parser() -> argparse.ArgumentParser:
     layout.add_argument("action", choices=["list", "add", "edit", "remove", "use"])
     layout.add_argument("name", nargs="?")
     layout.add_argument("--from", dest="origin", help="start a new layout as a copy of this one")
+    layout.add_argument(
+        "--experiments",
+        dest="for_experiments",
+        action="store_true",
+        help="with use: the layout for experiments, rather than for projects",
+    )
     layout.add_argument("--description")
     layout.add_argument(
         "--guidelines", help="free text for the agent on keeping workspaces organized"
@@ -141,17 +160,42 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     new = sub.add_parser(
-        "new", help="find or create the workspace and the document file, and print their paths"
+        "new",
+        help="find or create the document, in the experiment or project you're in, and print its paths",
     )
-    new.add_argument("kind")
+    new.add_argument("kind", help="the document kind")
     new.add_argument("title")
-    new.add_argument(
+    where = new.add_mutually_exclusive_group()
+    where.add_argument(
+        "--experiment",
         "--workspace",
-        help="workspace name (a folder under the root) or path; default: the one you're in",
+        dest="experiment",
+        metavar="NAME",
+        help="an experiment by name (found, or started in the experiments folder) or path; "
+        "default: the closest experiment or project (--workspace: its name before 0.5)",
+    )
+    where.add_argument(
+        "--in", dest="folder", metavar="FOLDER", help="a project or experiment folder, by path"
     )
 
-    listing = sub.add_parser("list", help="the documents in a workspace")
-    listing.add_argument("workspace", nargs="?", help="name or path; default: the one you're in")
+    listing = sub.add_parser("list", help="the documents in an experiment or project")
+    listing.add_argument(
+        "where", nargs="?", help="experiment name, or a folder; default: the one you're in"
+    )
+
+    project = sub.add_parser(
+        "project", help="mark a folder (default: this one) as a project, such as a repo"
+    )
+    project.add_argument("path", nargs="?", default=".")
+    project.add_argument("--layout", help="its layout (default: the configured one, project)")
+    project.add_argument(
+        "--experiments",
+        metavar="FOLDER",
+        help="an experiments folder inside it, relative to it, such as experiments",
+    )
+    project.add_argument(
+        "--experiment-layout", dest="experiment_layout", help="layout for its experiments"
+    )
 
     render = sub.add_parser("render", help="render a page from a JSON spec (for builder scripts)")
     render.add_argument("spec", nargs="?", default="-", help="spec file, or - for standard input")
@@ -204,23 +248,19 @@ def cmd_init(args) -> None:
 
     def change(data):
         data.update(values)
-        if args.scope in (
-            None,
-            "user",
-        ):  # the user's file shows the short settings; guidelines stay built in
-            for key in ("root", "layout", "theme", "fonts"):
-                data.setdefault(key, config.DEFAULTS[key])
 
     path = config.update(change, args.scope)
     settings = Settings(config.scope_folder(args.scope))
-    os.makedirs(settings.root, exist_ok=True)
+    if settings.experiments:
+        os.makedirs(settings.experiments, exist_ok=True)
     emit({"saved": path, "settings": _summary(settings)})
 
 
 def _validate(values: dict, scope: str | None) -> None:
     settings = Settings(config.scope_folder(scope))
-    if values.get("layout"):
-        settings.layout(values["layout"])
+    for key in ("layout", "experiment_layout"):
+        if values.get(key):
+            settings.layout(values[key])
     if values.get("theme"):
         themes.locate(values["theme"], settings)
     if values.get("style"):
@@ -237,7 +277,8 @@ def cmd_config(args) -> None:
                 "for": os.path.abspath(os.path.expanduser(args.at or ".")),
                 "scopes": [settings.user_file] + [path for path, _ in settings.scopes],
                 "configured": settings.configured,
-                "root": settings.root,
+                "project": settings.project,
+                "experiments": settings.experiments,
                 "from": settings.sources,
                 "settings": settings.data,
             }
@@ -245,9 +286,10 @@ def cmd_config(args) -> None:
         return
     if not args.key or args.value is None:
         raise ConfigError(f"config set needs a key ({', '.join(config.SCALARS)}) and a value")
-    _validate({args.key: args.value}, args.scope)
-    path = config.update(lambda data: data.__setitem__(args.key, args.value), args.scope)
-    emit({"saved": path, args.key: args.value})
+    key = config.OLD_KEYS.get(args.key, args.key)
+    _validate({key: args.value}, args.scope)
+    path = config.update(lambda data: data.__setitem__(key, args.value), args.scope)
+    emit({"saved": path, key: args.value})
 
 
 def _save(section: str, name: str, entry, scope: str | None) -> str:
@@ -313,12 +355,13 @@ def cmd_layout(args) -> None:
         raise ConfigError(f"layout {args.action} needs a name")
     if args.action == "use":
         settings.layout(args.name)
-        path = config.update(lambda data: data.__setitem__("layout", args.name), args.scope)
-        emit({"saved": path, "layout": args.name})
+        key = "experiment_layout" if args.for_experiments else "layout"
+        path = config.update(lambda data: data.__setitem__(key, args.name), args.scope)
+        emit({"saved": path, key: args.name})
         return
     if args.action == "remove":
         settings.layout(args.name)
-        if settings.data["layout"] == args.name:
+        if args.name in (settings.data["layout"], settings.data["experiment_layout"]):
             raise ConfigError(
                 f"{args.name!r} is the layout in use; choose another with layout use first"
             )
@@ -390,27 +433,46 @@ def cmd_style(args) -> None:
     emit({"saved": path, "style": args.name})
 
 
-def _at_root() -> Settings:
-    """The settings where workspaces live, so a scope above the root applies wherever the agent started."""
-    return Settings(Settings().root)
+def _at_experiments() -> Settings:
+    """The settings where experiments live, so a scope above the experiments folder applies wherever the agent
+    started."""
+    here = Settings()
+    return Settings(here.experiments) if here.experiments else here
 
 
 def cmd_new(args) -> None:
-    settings = _at_root()
+    settings = _at_experiments()
     emit(
         {
             "configured": settings.configured,
-            **workspace.new(settings, args.kind, args.title, args.workspace),
+            **workspace.new(settings, args.kind, args.title, args.experiment, args.folder),
         }
     )
 
 
 def cmd_list(args) -> None:
-    settings = _at_root()
-    path, exists = workspace.resolve(settings, args.workspace)
+    settings = _at_experiments()
+    name = args.where
+    is_path = name is not None and (os.sep in name or os.path.isdir(os.path.expanduser(name)))
+    path, exists, what = workspace.resolve(
+        settings, None if is_path else name, name if is_path else None
+    )
     if not path or not exists:
-        raise ConfigError("No such workspace. Pass a name under the root, or a path.")
-    emit({"workspace": path, "documents": workspace.documents(settings, path)})
+        raise ConfigError("No such experiment or project. Pass an experiment name, or a folder.")
+    emit({"in": what, "folder": path, "documents": workspace.documents(settings, path)})
+
+
+def cmd_project(args) -> None:
+    folder = os.path.abspath(os.path.expanduser(args.path))
+    if not os.path.isdir(folder):
+        raise ConfigError(f"No folder {folder}")
+    values = {"project": True}
+    for key in ("layout", "experiments", "experiment_layout"):
+        if getattr(args, key):
+            values[key] = getattr(args, key)
+    _validate(values, folder)
+    path = config.update(lambda data: data.update(values), folder)
+    emit({"saved": path, "project": folder, **{k: v for k, v in values.items() if k != "project"}})
 
 
 def cmd_render(args) -> None:
@@ -461,7 +523,8 @@ def cmd_check(args) -> None:
 
 def _summary(settings: Settings) -> dict:
     return {
-        "root": settings.root,
+        "experiments": settings.experiments,
+        "experiment_layout": settings.data["experiment_layout"],
         "layout": settings.data["layout"],
         "theme": settings.data["theme"],
         "kinds": sorted(settings.data["kinds"]),
@@ -470,7 +533,8 @@ def _summary(settings: Settings) -> dict:
 
 def cmd_sample(args) -> None:
     output = os.path.abspath(
-        args.output or os.path.join(_at_root().root, "bunko-sample", "sample.html")
+        args.output
+        or os.path.join(_at_experiments().experiments or os.getcwd(), "bunko-sample", "sample.html")
     )
     settings = Settings(os.path.dirname(output))
     theme = themes.Theme(args.theme or settings.data["theme"], settings)
@@ -509,5 +573,6 @@ COMMANDS = {
     "render": cmd_render,
     "check": cmd_check,
     "restyle": cmd_restyle,
+    "project": cmd_project,
     "sample": cmd_sample,
 }

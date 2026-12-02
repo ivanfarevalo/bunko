@@ -19,8 +19,9 @@ OLD_FILE = "report.json"  # the name before 0.4.0; still read, and renamed on th
 PROJECT_DIR = ".bunko"
 
 DEFAULTS = {
-    "root": "~/reports",
-    "layout": "simple",
+    "experiments": None,  # the experiments folder: where new experiments go
+    "experiment_layout": "experiment",
+    "layout": "project",  # the layout of projects
     "theme": "house",
     "style": "house",
     "fonts": "web",
@@ -29,7 +30,23 @@ DEFAULTS = {
     "layouts": defaults.LAYOUTS,
 }
 
-SCALARS = ("root", "layout", "theme", "style", "fonts", "guidelines")
+SCALARS = ("experiments", "experiment_layout", "layout", "theme", "style", "fonts", "guidelines")
+OLD_KEYS = {"root": "experiments"}  # names before 0.5, still accepted
+
+
+def modernize(layer: dict) -> dict:
+    """A settings layer in today's terms. Before 0.5, "root" held the folder that new work went in and "layout" its
+    layout; those are the experiments folder and the experiment layout now."""
+    if "root" not in layer:
+        return layer
+    layer = dict(layer)
+    root = layer.pop("root")
+    layer.setdefault("experiments", root)
+    if "layout" in layer and "experiment_layout" not in layer:
+        layer["experiment_layout"] = layer.pop("layout")
+    return layer
+
+
 FONTS = ("web", "system")
 
 
@@ -173,11 +190,12 @@ class Settings:
 
     def __init__(self, start: str | None = None):
         self.user_file = user_path()
-        self.user = read(self.user_file)
+        self.user = modernize(read(self.user_file))
         start = through_root(start or os.getcwd(), self._roots(start))
         self.start = start
         self.folders = scope_dirs(start)  # outermost first
-        self.scopes = [(path, read(path)) for path in scope_files(start)]
+        self.scopes = [(path, modernize(read(path))) for path in scope_files(start)]
+        self.layout_name = None  # set for an experiment or a project, whose layouts differ
         self.sources = {}
         self.data = merge({}, DEFAULTS, self.sources, "built-in")
         for path, layer in [(self.user_file, self.user), *self.scopes]:
@@ -186,11 +204,9 @@ class Settings:
     def _roots(self, start: str | None) -> list:
         """The configured roots that could hold start: the user's, and any set by a scope above it."""
         roots = []
-        layers = [("", {**DEFAULTS, **self.user})] + [
-            (path, read(path)) for path in scope_files(start)
-        ]
+        layers = [("", self.user)] + [(path, modernize(read(path))) for path in scope_files(start)]
         for source, layer in layers:
-            root = layer.get("root")
+            root = layer.get("experiments")
             if not root:
                 continue
             root = os.path.expanduser(root)
@@ -212,12 +228,23 @@ class Settings:
         return self.folders[::-1]
 
     @property
-    def root(self) -> str:
-        """Absolute. A relative root is relative to the folder of the scope that set it, or to home."""
-        root = os.path.expanduser(self.data["root"])
+    def project(self) -> str | None:
+        """The closest folder at or above this one marked as a project ("project": true in its own settings)."""
+        for path, layer in reversed(self.scopes):
+            if layer.get("project"):
+                return os.path.dirname(os.path.dirname(path))
+        return None
+
+    @property
+    def experiments(self) -> str | None:
+        """The experiments folder, absolute; a relative one is relative to the folder of the scope that set it."""
+        root = self.data.get("experiments")
+        if not root:
+            return None
+        root = os.path.expanduser(root)
         if os.path.isabs(root):
             return os.path.normpath(root)
-        source = self.sources.get("root", "")
+        source = self.sources.get("experiments", "")
         if os.path.basename(os.path.dirname(source)) == PROJECT_DIR:
             base = os.path.dirname(os.path.dirname(source))
         else:
@@ -232,7 +259,7 @@ class Settings:
         return kind
 
     def layout(self, name: str | None = None) -> dict:
-        name = name or self.data["layout"]
+        name = name or self.layout_name or self.data["layout"]
         layout = self.data["layouts"].get(name)
         if layout is None:
             known = ", ".join(sorted(self.data["layouts"]))
@@ -249,11 +276,11 @@ class Settings:
         return [part for part in parts if part]
 
     def folder_for(self, key: str) -> str:
-        """A layout's folder for builders ("builders") or document files ("data"), inside a workspace."""
+        """A layout's folder for builders ("builders") or document files ("data"), inside a project or experiment."""
         return self.layout().get(key, key if key == "data" else "build")
 
     def place(self, kind: str) -> str:
-        """The folder, inside a workspace, where documents of this kind go."""
+        """The folder, inside a project or experiment, where documents of this kind go."""
         explicit = self.kind(kind).get("place")
         if explicit is not None:
             return explicit
@@ -264,7 +291,7 @@ class Settings:
 def update(change, scope: str | None = None) -> str:
     """Apply change(data) to a scope's file, and return the file's path."""
     path = scope_file(scope)
-    data = read(path)
+    data = modernize(read(path))
     change(data)
     target = os.path.join(os.path.dirname(path), FILE)  # an older report.json moves to doc.json
     write(target, data, private=os.path.dirname(target) == config_dir())

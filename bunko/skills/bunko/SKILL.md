@@ -39,15 +39,21 @@ In everything you tell the user, say "document kind", not just "kind".
 Run `bunko doc config show`.
 
 - If `configured` is false, this is the first run. Show the overview, then
-  ask three quick choices in one question: where documents go (a root
-  folder), the layout (`bunko doc layout list`), and the style (house, unless
-  they want their own colors and fonts). If `bunko servers` lists a running server,
-  prefer a root inside the folder it serves, so documents get a link. Use the
-  path the server sees: if it reaches the folder through a symlink, propose
-  the symlinked path. Before proposing a root, check that `bunko link ROOT`
-  prints a URL. Ask the
-  user to confirm or adjust in one question, then save with
-  `bunko doc init --root … --layout … --style …`.
+  ask the quick choices in one question:
+  - **Where documents go.** Mostly the work happens in **projects** (a repo:
+    documents go in it, by its layout) or in **experiments** (dated folders in
+    an experiments folder, each with its own documents). Ask which fits: set
+    up the current repo as a project (`bunko doc project`, with `--layout`),
+    or choose an experiments folder (`init --experiments FOLDER`), or both
+    (`bunko doc project --experiments experiments`, for a repo with its own).
+  - The layout (`bunko doc layout list`), and the style (house, unless they
+    want their own colors and fonts).
+  If `bunko servers` lists a running server, prefer folders inside the
+  folder it serves, so documents get a link. Use the path the server sees: if
+  it reaches the folder through a symlink, propose the symlinked path, and
+  check that `bunko link FOLDER` prints a URL. Then save with
+  `bunko doc init --experiments … --experiment-layout … --style …` and/or
+  `bunko doc project …`.
 - After that setup, offer a first look: a short explainer of the folder
   they're in (a real document about their own work), or a reference page of
   every building block (`bunko doc sample`, which prints its link). If
@@ -71,9 +77,8 @@ Run `bunko doc config show`.
   closest scope wins whole: guidelines at a narrower scope replace the
   broader ones, they don't add to them. Kinds and layouts are settled by name.
   - Unless the user already said where, ask in one short question, with a
-    default. Offer: the folder Bunko serves that holds the documents (from
-    `bunko servers`; the usual home for a team's or project's settings, and
-    the default), just this workspace, or the user everywhere. Name the real
+    default. Offer: the workspace (the folder Bunko serves, from `bunko servers`;
+    the usual home for shared settings, and the default), just this project or experiment, or the user everywhere. Name the real
     folders. If there's only one sensible place, say where and don't ask.
   - Before saving at a narrower scope, run
     `bunko doc config show --at FOLDER`. Its `from` says which scope each
@@ -103,16 +108,27 @@ plus "something else". `bunko doc kind presets` has more ready-made kinds
 name, a description, the audience, guidelines, and sections with the user,
 then add it with `bunko doc kind add …`.
 
-## 3. Workspace and file
+## 3. Where the document goes
 
-Decide which workspace the document belongs to. If the working folder is inside
-the root, it's that one. Otherwise, check `bunko doc list NAME` for an
-existing one, and ask when it's unclear. Then run:
+Three words, used the same way with the user:
+- a **workspace** is a folder Bunko serves;
+- a **project** is a folder marked as one, usually a repo: its documents go in
+  it, by its layout;
+- an **experiment** is a dated folder in an experiments folder, with its own
+  documents.
 
-    bunko doc new KIND "Title" [--workspace NAME]
+A document belongs to the closest experiment or project above the working
+folder, found the way git finds a repo; `bunko doc new` does this itself. When
+the working folder is in neither (a repo that isn't a project, say), decide
+with the user: the matching experiment (`bunko doc list NAME` finds one by
+name), a new experiment, or setting this repo up as a project
+(`bunko doc project`). Then run:
 
-It finds or creates the workspace and the document file, and never overwrites
-one. Read its output:
+    bunko doc new KIND "Title" [--experiment NAME | --in FOLDER]
+
+It finds the experiment or project (or starts a new experiment, with the
+experiment layout's folders and files) and the document file, and never
+overwrites one. Read its output:
 
 - `link`: give it to the user now. Bunko reloads the page as you write, so
   they can watch it fill in. If it's null, no running Bunko serves the folder.
@@ -120,7 +136,8 @@ one. Read its output:
   read it first. Don't create a second one.
 - `guidelines` (general, then the layout's, then the kind's) and `audience`:
   follow them. They're defaults the user chose, not rigid rules.
-- `files_created`: a new workspace's starter files, such as `README.md`. Fill
+- `in` and `folder`: the experiment or project it went to.
+- `files_created`: a new experiment's starter files, such as `README.md`. Fill
   them in.
 - `data`: the folder for this document's images, video, data files, and PDFs.
   Create it when you need it.
@@ -130,8 +147,8 @@ one. Read its output:
   build replaces it.
 
 The layout is a starting point. Add the files and folders the work needs. Save
-plans as `PLAN.md` and working notes in `notes/` inside the workspace, so the
-user can read them too. If the user reorganizes a workspace and likes it,
+plans as `PLAN.md` and working notes in `notes/` inside the experiment or
+project, so the user can read them too. If the user reorganizes one and likes it,
 offer to save that as a named layout:
 `bunko doc layout add NAME --from CURRENT …`.
 
@@ -157,7 +174,7 @@ offer to save that as a named layout:
   - `figure` with `figcaption`, and `figure.pair` for two side by side;
   - `pre` for code, which gets a copy button.
 - Every number you compute for the document must be reproducible from the
-  workspace. Save the code that computes it in the workspace (with the
+  experiment or project. Save the code that computes it there (with the
   experiment's code, or in the builder) and its output beside the other
   results, and name both in "How this was made". Never leave that work in a
   temporary folder.
@@ -178,4 +195,4 @@ fix the ones that matter. Run it again until there are no errors.
 ## 6. Finish
 
 Run `bunko link FILE` and give the user the URL. If no server serves the
-document, give the file path, and the command to start one: `bunko ROOT`.
+document, give the file path, and the command to start one: `bunko FOLDER`.

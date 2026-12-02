@@ -266,3 +266,26 @@ on screen, so print always uses the style's light colors. `theme new` extends
 its source by default, so a custom theme keeps getting house's improvements.
 "Layout" was not used for the page's structure, because it already means a
 workspace's folders.
+
+## Workspaces, projects, and experiments (2026-12-02)
+
+"Root" (one global folder that held every piece of work) didn't fit work that
+lives in repos: a session in a repo outside the root wasn't in any workspace,
+and a setting per session would be lost or differ between sessions. Three
+words now, each for one thing:
+
+- **Workspace:** a folder Bunko serves. (Next: one server for many workspaces,
+  listed in the sidebar; designed separately.)
+- **Project:** a folder marked as one, usually a repo. Its settings live in it,
+  so every agent session there agrees.
+- **Experiment:** a dated folder in an experiments folder, which a workspace or
+  a project sets.
+
+A document goes to the closest experiment or project, as git finds a repo.
+Projects are optional (a shared workspace like Ivan's Resideo folder needs
+only an experiments folder), and "project" was preferred to more generic names
+because people say it out loud and it fits repos and experiments alike; a
+project's experiments are called experiments, not projects, to avoid "a
+project with a projects folder". The old `root`, its `layout`, and
+`--workspace` are read as the experiments folder, the experiment layout, and
+`--experiment`.
