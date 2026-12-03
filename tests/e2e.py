@@ -1063,7 +1063,19 @@ with sync_playwright() as p:
     racer.locator("#star-btn").click()
     racer.wait_for_selector("#starmenu input")
     racer.keyboard.press("Escape")
-    racer.wait_for_selector("#places [data-section=favorites]")
+    try:
+        racer.wait_for_selector("#places [data-section=favorites]")
+    except PlaywrightTimeout:
+        # Seen only on CI: keep what the page showed and held, for the uploaded screenshots.
+        racer.screenshot(path=str(shots / "race-failure.png"), full_page=True)
+        state = racer.evaluate(
+            "({sidebar: getComputedStyle(document.querySelector('#places')).display,"
+            " hidden: document.body.className, star: document.querySelector('#star-btn')?.className,"
+            " places: document.querySelector('#places').innerText.slice(0, 300), hash: location.hash})"
+        )
+        (shots / "race-failure.json").write_text(json.dumps(state, indent=1))
+        print("  race failure:", state)
+        raise
     stale_route, stale_response = held[0]
     stale_route.fulfill(response=stale_response)
     racer.wait_for_timeout(500)
