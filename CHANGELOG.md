@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+One server, many folders.
 
 - **Workspaces.** Bunko can serve several folders at once, each as a
   workspace under a short name from its own (`bunko ~/notes ~/work`, or `-d`
