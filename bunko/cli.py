@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import signal
 import socket
@@ -434,6 +435,34 @@ def build_server(args, folders=None) -> Server:
     return server
 
 
+def ways_to_reach(port: int) -> str:
+    """For a plain `bunko`: how to open it from another machine, and the other ways to run it, one line each."""
+    user = getpass.getuser()
+    remote = (os.environ.get("SSH_CONNECTION") or "").split()
+    host = (
+        remote[2] if len(remote) == 4 else socket.gethostname()
+    )  # the address this SSH session came in on
+    forward = f"ssh -L {port}:localhost:{port} {user}@{host}"
+    lead = (
+        "  You're on a remote machine: from your laptop, forward the port, then open the link above"
+        if remote
+        else "  Only this machine can connect. From another computer, forward the port"
+    )
+    return "\n".join(
+        [
+            f"{lead}:",
+            f"      {forward}",
+            "  Or run it another way:",
+            "      your tailnet, named people:  bunko --allow-user you@example.com"
+            f"   (then: sudo tailscale serve --bg --https={port} http://127.0.0.1:{port})",
+            "      anyone with a token:         bunko -b 0.0.0.0 --token",
+            "      every network, no login:     bunko -b 0.0.0.0"
+            "   (anyone who can reach this machine can read these files)",
+            "  More: docs/security.md",
+        ]
+    )
+
+
 def print_banner(server: Server, args) -> None:
     """Say what is served, where, and how it's protected."""
     handler = server.RequestHandlerClass
@@ -472,7 +501,9 @@ def print_banner(server: Server, args) -> None:
         print(
             f"  put Tailscale in front:  tailscale serve --bg --https={port} http://127.0.0.1:{port}"
         )
-    if is_loopback(args.bind) and mode != "tailscale":
+    if is_loopback(args.bind) and mode == "open" and sys.stdout.isatty():
+        print(ways_to_reach(port))
+    elif is_loopback(args.bind) and mode != "tailscale":
         print(
             f"  only this machine can connect. From elsewhere: ssh -L {port}:localhost:{port} "
             f"{socket.gethostname()}, or choose an address with -b (see docs/security.md)."

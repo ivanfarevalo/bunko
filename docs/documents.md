@@ -207,6 +207,11 @@ and when it was last updated. The house building blocks:
 
 ### Styles
 
+You don't have to pick colors by hand. Ask `/bunko` for a style and point it
+at an example: a brand deck as a PDF, a website, a screenshot. The agent takes
+the colors and fonts from it, shows you a sample page, and saves the style
+where you want it.
+
 A style is a folder with two files. It needs only the tokens it changes: the
 house style's come first on every page, and the style's own override them.
 

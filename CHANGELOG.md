@@ -29,6 +29,13 @@
   the first `--allow-user`). Adding a workspace stays a command-line action.
 - `/bunko` offers to serve a project or experiments folder that no server
   serves yet, after saying who would be able to read it.
+- A plain `bunko` start says how to reach it: the exact `ssh -L` command to
+  forward the port from your laptop (it notices when you're on a remote
+  machine over SSH), and one line each for the other ways to run it: your
+  tailnet with named people, a token, or every network.
+- Styles can come from an example: point `/bunko` at a PDF, a website, or an
+  image, and it makes a style from its colors and fonts, then shows a sample
+  page before saving it.
 
 ## 0.5.0
 

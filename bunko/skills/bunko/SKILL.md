@@ -26,7 +26,8 @@ set (`bunko doc config show`):
 > - "/bunko results of today's run, with plots"
 >
 > Change anything later, just by asking:
-> - **style**: colors and fonts;
+> - **style**: colors and fonts. Tell me, or show me: point me at a PDF, a
+>   website, or an image, and I'll make a style from it;
 > - **theme**: the page's structure (side contents, or one column);
 > - **document kinds**: report, status update, explainer, or your own;
 > - **layout**: folders, and where each kind goes;
@@ -90,12 +91,19 @@ Run `bunko doc config show`.
 - **Look: a style and a theme.** Colors and fonts are a **style**
   (`bunko doc style new|use`); the page's structure (side contents or one
   column) is a **theme**, usually chosen by the kind. When the user wants
-  different colors or fonts, change the style, never the theme: make one with
+  different colors or fonts, change the style, never the theme. They can
+  describe it, or point you at an example (a PDF such as a brand deck, a
+  website, a screenshot or other image): look at it, take its colors (page,
+  text, accent, the greens/reds/ambers for good, bad, warning) and its fonts
+  (the closest Google Fonts, or system fonts), say where each token came from,
+  and check contrast in light and dark. Make one with
   `bunko doc style new NAME --scope …`, edit only the tokens in its
   `style.css` (keep dark values under `@media screen`, so print stays light)
   and its `fonts.html`, select it with `bunko doc style use NAME --scope …`,
   and offer to switch existing documents with
-  `bunko doc restyle --style NAME FILE…`. Make a theme only for a different
+  `bunko doc restyle --style NAME FILE…`. Before saving, show it:
+  `bunko doc sample --style NAME` prints a link to a page with every
+  building block in the new style. Make a theme only for a different
   page structure; `bunko doc theme new` extends its source by default.
 
 ## 2. Kind

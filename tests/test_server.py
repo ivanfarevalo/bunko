@@ -382,6 +382,23 @@ class Helpers(unittest.TestCase):
             ["clip.mp4", "clip2.webm", "clip10.mp4", "frame_2.png", "frame_10.png"],
         )
 
+    def test_a_plain_start_says_how_to_reach_it(self):
+        from unittest import mock
+
+        from bunko import cli
+
+        with mock.patch.dict(os.environ, {"SSH_CONNECTION": "10.0.0.7 51000 100.64.1.2 22"}):
+            remote = cli.ways_to_reach(8099)
+        self.assertIn("remote machine", remote)
+        self.assertIn("ssh -L 8099:localhost:8099 ", remote)
+        self.assertIn("@100.64.1.2", remote)  # the address the session came in on
+        for way in ("--allow-user", "--token", "-b 0.0.0.0"):
+            self.assertIn(way, remote)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SSH_CONNECTION", None)
+            local = cli.ways_to_reach(8099)
+        self.assertIn(f"@{socket.gethostname()}", local)
+
     def test_natural_key_handles_non_decimal_digits(self):
         names = ["²", "a10", "a2", "A1"]
         self.assertEqual(sorted(names, key=natural_key), ["A1", "a2", "a10", "²"])

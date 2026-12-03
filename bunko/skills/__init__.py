@@ -119,7 +119,8 @@ Try, in Claude Code or Codex:
 
 The first /bunko asks three things: where documents go, the folder layout, and the look.
 After that, change anything by asking Claude:
-  style          colors and fonts               "make a style with our brand colors"
+  style          colors and fonts               "make a style from our brand deck" (tell it, or show it:
+                                                a PDF, a website, an image)
   theme          the page's structure           "use the one-column theme for short updates"
   document kind  report, status, explainer...   "add a document kind for weekly updates"
   layout         folders, and what goes where   "put write-ups in notes/"
