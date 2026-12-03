@@ -1,7 +1,7 @@
 # Design: one server, many workspaces
 
-Status: **agreed 2026-12-02** (Ivan's answers are under "Decisions" at the end). **Phase 1 merged; phases 2 to 4
-built** on the branches `workspaces-phase2` to `workspaces-phase4`.
+Status: **agreed 2026-12-02** (Ivan's answers are under "Decisions" at the end). **All four phases built and
+released in 0.6.0** (2026-12-03).
 
 ## The problem
 

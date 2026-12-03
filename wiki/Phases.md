@@ -177,6 +177,10 @@ showed one style needed a copy of every theme. **0.4.2**, the same day, gave new
 users a first look: what Bunko is, what to ask, and `bunko doc sample`.
 **0.5.0** (2026-12-02) replaced the single root with projects and
 experiments, found the way git finds a repo, so documents go where the work is.
+**0.6.0** (2026-12-03): one server, many folders. Workspaces, saved and added
+from any terminal with `bunko FOLDER`, named servers, the sidebar's Workspaces
+section and scoped search, and stopping a workspace from the page. See
+[Workspaces design](Workspaces-Design.md).
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh
