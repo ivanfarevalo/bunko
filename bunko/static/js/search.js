@@ -7,6 +7,7 @@ import { iconFor } from "./kinds.js";
 import { appUrl, baseName, parentOf, visiblePath } from "./paths.js";
 import { closeDrawer } from "./sidebar.js";
 import { state } from "./state.js";
+import { store } from "./store.js";
 
 export const results = $("#results");
 
@@ -26,6 +27,31 @@ export function setSearchMode(mode) {
   }
   input.placeholder = mode === "names" ? "Search file names" : "Search inside files";
   if (input.value.trim()) runSearch();
+}
+
+// With several workspaces, a search can stay in the one you're in.
+const scopeBox = $("#search-scope");
+
+function currentWorkspace() {
+  const name = (state.path || "").split("/", 1)[0];
+  return state.config.workspaces.length > 1 && state.config.workspaces.some((item) => item.name === name) ? name : "";
+}
+
+let shownScope = "";
+
+export function showSearchScope() {
+  const name = currentWorkspace();
+  scopeBox.hidden = !name;
+  scopeBox.querySelector("b").textContent = name;
+  // Moved to another workspace with results open and the search kept here: search the new one.
+  const changed = name !== shownScope;
+  shownScope = name;
+  if (changed && name && scopeBox.querySelector("input").checked && input.value.trim()) runSearch();
+}
+
+function scope() {
+  const name = currentWorkspace();
+  return name && scopeBox.querySelector("input").checked ? { in: name } : {};
 }
 
 export function markSpans(text, spans) {
@@ -48,7 +74,7 @@ export async function runContentSearch(query, seq) {
     return;
   }
   results.replaceChildren(h("div", { class: "none-found" }, "Searching…"));
-  const data = await api("grep", { q: query });
+  const data = await api("grep", { q: query, ...scope() });
   if (seq !== searchSeq) return;
   const files = new Map();
   for (const hit of data.results) {
@@ -130,7 +156,7 @@ export async function runSearch() {
   const seq = ++searchSeq;
   if (!query) return closeSearch();
   if (searchMode === "contents") return runContentSearch(query, seq);
-  const data = await api("search", { q: query });
+  const data = await api("search", { q: query, ...scope() });
   if (seq !== searchSeq) return;
   showFooter(data);
   const tokens = query.toLowerCase().split(/\s+/);
@@ -187,6 +213,11 @@ export async function watchIndexing() {
 }
 
 export function setupSearch() {
+  scopeBox.querySelector("input").checked = store.get("searchHere", false);
+  scopeBox.querySelector("input").addEventListener("change", (event) => {
+    store.set("searchHere", event.target.checked);
+    if (input.value.trim()) runSearch();
+  });
   input.addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runSearch, searchMode === "names" ? 120 : 350);

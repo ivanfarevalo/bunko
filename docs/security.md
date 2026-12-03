@@ -21,6 +21,15 @@ These apply in every mode:
   The one write Bunko accepts is to your own recent files, favorites, and tags,
   which it keeps in `~/.config/bunko/state/`, outside the served folder. Every
   other `POST`, and every `PUT` and `DELETE`, returns 501.
+- **What a server serves is changed only from your own machine.** `bunko
+  FOLDER` adds a workspace by writing your saved list
+  (`~/.config/bunko/workspaces.json`, readable only by you), which the server
+  watches; there's no web request that adds a folder. The page can only *stop*
+  serving one, and only on a server that this machine alone reaches, or when
+  the signed-in person is the server's owner (`--owner`, by default the first
+  `--allow-user`). **Every folder you add is readable by everyone the server
+  lets in**, so keep personal folders on a separate, local-only server
+  (`bunko --server me ~/notes`).
 - **Those writes come only from Bunko's own page.** They need a custom
   `X-Bunko-Request` header and a JSON body, which another website can't send
   without a CORS preflight that Bunko never allows. Browsers that report

@@ -324,15 +324,17 @@ export function renderPlaces() {
   ].filter(Boolean);
   $("#places").replaceChildren(...sections);
   // With places above it, the tree gets its own collapsible heading.
+  // Several workspaces are listed under their own heading, even with no places above them.
+  const several = (state.config?.workspaces?.length || 0) > 1;
   const filesHead = $("#files-head");
-  filesHead.hidden = !sections.length;
+  filesHead.hidden = !sections.length && !several;
   const filesOpen = !places.collapsed.has("files");
   filesHead.replaceChildren(
     h("span", { class: `chev${filesOpen ? " open" : ""}` }, icon("chevron")),
-    h("span", { class: "title" }, "Files"),
+    h("span", { class: "title" }, several ? "Workspaces" : "Files"),
   );
   filesHead.setAttribute("aria-expanded", filesOpen);
-  $("#tree").hidden = sections.length > 0 && !filesOpen;
+  $("#tree").hidden = !filesHead.hidden && !filesOpen;
 }
 
 export function closeTagMenu() {

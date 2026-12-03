@@ -323,16 +323,20 @@ kbd {
 .place-row.missing {
   color: var(--faint);
 }
-.place-row .row-tools {
+.place-row .row-tools,
+#tree .row .row-tools {
   display: none;
   flex: none;
   gap: 2px;
   margin-left: auto;
 }
-.place-row:hover .row-tools {
+.place-row:hover .row-tools,
+#tree .row:hover .row-tools,
+#tree .row .row-tools:has(.confirm) {
   display: inline-flex;
 }
-.place-row .row-x {
+.place-row .row-x,
+#tree .row .row-x {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -343,7 +347,8 @@ kbd {
   font-size: 14px;
   line-height: 1;
 }
-.place-row .row-x:hover {
+.place-row .row-x:hover,
+#tree .row .row-x:hover {
   background: var(--active);
   color: var(--text);
 }
@@ -621,6 +626,25 @@ kbd {
   border-radius: 5px;
   color: var(--muted);
   font-size: 12.5px;
+}
+#tree .row .row-x.confirm {
+  width: auto;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--hover);
+}
+.search-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 10px 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.search-scope[hidden] {
+  display: none;
 }
 .search-modes button.on {
   background: var(--bg);

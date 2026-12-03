@@ -72,6 +72,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--name", help="the workspace's name, for one folder (default: from its own)"
     )
     parser.add_argument(
+        "--owner",
+        metavar="LOGIN",
+        help="who may stop serving workspaces from the web page (default: the first --allow-user); "
+        "on a server only this machine reaches, anyone may",
+    )
+    parser.add_argument(
         "--server",
         metavar="NAME",
         help="a named server, with its own port and workspaces (default: yours, or $BUNKO_SERVER)",
@@ -227,6 +233,9 @@ def serve(argv, adding: bool = True) -> None:
     port = server.server_address[1]
     url = args.public_url or registry.public_url(args.bind, port, access_mode(args))
     handler = server.RequestHandlerClass
+    handler.server_name = name
+    handler.owner = args.owner or (args.allow_user[0] if args.allow_user else None)
+    handler.local_only = is_loopback(args.bind)
 
     def record_now():
         served = [(key, root.real) for key, root in handler.root.roots.items()]

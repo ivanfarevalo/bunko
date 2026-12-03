@@ -19,6 +19,7 @@ from test_features import WORKSPACE, in_workspace
 
 from bunko import server as bunko
 from bunko.cli import parse_args
+from bunko.contents import ContentSearch
 from bunko.index import SearchIndex
 from bunko.paths import Root, Workspaces, natural_key, workspace_name
 from bunko.places import Places
@@ -423,7 +424,8 @@ class TwoWorkspaces(unittest.TestCase):
         cls.base = base
         roots = Workspaces([("notes", str(base / "notes")), ("work", str(base / "work"))])
         index = SearchIndex(roots)
-        cls.server = bunko.Server(("127.0.0.1", 0), bunko.make_handler(roots, index))
+        handler = bunko.make_handler(roots, index, contents=ContentSearch(roots, index))
+        cls.server = bunko.Server(("127.0.0.1", 0), handler)
         cls.port = cls.server.server_address[1]
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         index.refresh()
@@ -481,6 +483,18 @@ class TwoWorkspaces(unittest.TestCase):
     def test_search_covers_every_workspace(self):
         _status, data = self.api("search", q="a.md")
         self.assertEqual(sorted(data["results"]), ["notes/sub/a.md", "work/sub/a.md"])
+
+    def test_a_search_can_stay_in_one_workspace(self):
+        _status, data = self.api("search", q="a.md", **{"in": "work"})
+        self.assertEqual(data["results"], ["work/sub/a.md"])
+        _status, data = self.api(
+            "search", q="a.md", **{"in": "nope"}
+        )  # not a workspace: everywhere
+        self.assertEqual(len(data["results"]), 2)
+        _status, data = self.api("grep", q="notes", **{"in": "work"})
+        self.assertEqual(data["results"], [])
+        _status, data = self.api("grep", q="work", **{"in": "work"})
+        self.assertEqual([hit["path"] for hit in data["results"]], ["work/sub/a.md"])
 
     def test_names(self):
         self.assertEqual(workspace_name("/home/me/Resideo"), "resideo")

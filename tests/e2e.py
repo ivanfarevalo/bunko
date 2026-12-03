@@ -1298,6 +1298,15 @@ with sync_playwright() as p:
     check(
         "the breadcrumb starts above them", tab.locator("#crumbs a").first.inner_text() == "Bunko"
     )
+    check(
+        "they're listed under Workspaces",
+        tab.locator("#files-head .title").inner_text() == "Workspaces",
+    )
+    check(
+        "each shows the folder it serves",
+        str(notes)
+        in (tab.locator("#tree .row[data-path='e2e-notes']").get_attribute("title") or ""),
+    )
     tab.goto(url + "/#/e2e-notes/plans/week.md")
     tab.wait_for_selector(".md h1")
     check("a file in the second workspace opens", tab.locator(".md h1").inner_text() == "Week")
@@ -1311,9 +1320,42 @@ with sync_playwright() as p:
     with urllib.request.urlopen(url + "/__bunko/api/search?q=week") as response:
         found = json.load(response)["results"]
     check("search covers every workspace", "e2e-notes/plans/week.md" in found, found)
+    tab.goto(url + f"/#/{WS}/docs/guide.md")
+    tab.wait_for_selector(".md")
+    tab.locator("#q").fill("md")
+    tab.wait_for_selector("#results .row")
+    everywhere = tab.locator("#results .row").count()
+    check(
+        "the search can stay in this workspace", tab.locator("#search-scope b").inner_text() == WS
+    )
+    tab.locator("#search-scope input").check()
+    tab.wait_for_timeout(600)
+    here = [row.get_attribute("href") for row in tab.locator("#results .row").all()]
+    check(
+        "and then finds only files here",
+        bool(here)
+        and all(href.startswith(f"#/{WS}/") for href in here)
+        and len(here) <= everywhere,
+        here[:3],
+    )
+    tab.locator("#q").fill("")
+    tab.wait_for_selector("#results", state="hidden")
     tab.goto(url + "/#/e2e-notes/plans/week.md")
     tab.wait_for_selector(".md h1")
     snap(tab, "28-two-workspaces")
+    row = tab.locator("#tree .row[data-path='e2e-notes']")
+    row.hover()
+    stop = row.locator(".row-x")
+    stop.click()
+    check("stopping a workspace asks first", stop.inner_text() == "Stop serving?")
+    stop.click()
+    tab.wait_for_selector("#tree .row[data-path='e2e-notes']", state="detached")
+    tab.wait_for_selector("#tree .row")
+    check(
+        "and then it's gone from the page",
+        tab.locator("#tree .row[data-path='e2e-notes']").count() == 0
+        and (notes / "plans" / "week.md").exists(),
+    )
     two.close()
     proc.terminate()
 

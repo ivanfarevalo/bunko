@@ -57,6 +57,8 @@ def serve_arguments(args: list, service: str = "default") -> list:
         out += ["--public-url", parsed.public_url]
     for user in parsed.allow_user:
         out += ["--allow-user", user]
+    if parsed.owner:
+        out += ["--owner", parsed.owner]
     if parsed.token:
         out.append("--token")
     if parsed.token_file:

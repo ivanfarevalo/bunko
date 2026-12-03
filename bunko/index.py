@@ -42,15 +42,18 @@ class SearchIndex:
         self.refresh()
         return {"indexed": len(self.paths), "indexing": self.building, "truncated": self.truncated}
 
-    def search(self, query: str) -> list:
-        """Paths containing every word of the query, best name matches first."""
+    def search(self, query: str, within: str = "") -> list:
+        """Paths containing every word of the query, best name matches first; within: only in that workspace."""
         tokens = query.lower().split()
         if not tokens:
             return []
         self.refresh()
         last = tokens[-1]
+        prefix = within + "/" if within else ""
         hits = []
         for order, (path, lowered) in enumerate(list(self.paths)):
+            if prefix and not path.startswith(prefix):
+                continue
             if all(token in lowered for token in tokens):
                 name = lowered.rstrip("/").rsplit("/", 1)[-1]
                 hits.append((_rank(name, last), len(path), order, path))

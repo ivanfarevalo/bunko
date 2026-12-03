@@ -9,7 +9,7 @@ import { kindOf } from "./kinds.js";
 import { AUTO_RELOAD_MAX } from "./limits.js";
 import { baseName, encodePath, homePath, setHome } from "./paths.js";
 import { changePlaces, closeStarMenu, closeTagMenu, loadPlaces, toggleSection } from "./places.js";
-import { input, setSearchMode, setupSearch, showFooter, watchIndexing } from "./search.js";
+import { input, setSearchMode, setupSearch, showFooter, showSearchScope, watchIndexing } from "./search.js";
 import { closeSettings, openSettings } from "./settings-panel.js";
 import { closeDrawer, setupResize, toggleSidebar } from "./sidebar.js";
 import { state, view } from "./state.js";
@@ -101,6 +101,7 @@ export async function render({ keepScroll = false } = {}) {
   state.stat = stat;
   state.watch = path;
   renderChrome();
+  showSearchScope();
   // Not on a live refresh, which would undo a folder the user just collapsed.
   // Not from a Recent, Favorites or tag click either: the sidebar would jump
   // away from the list you just clicked in.

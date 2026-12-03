@@ -23,7 +23,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import __version__
+from . import __version__, saved
 from .access import DENIED_PAGE, LOGIN_PAGE, PAGE_CSP, Access
 from .index import SearchIndex
 from .office import Office, OfficeError
@@ -137,6 +137,9 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 120
 
     root: Workspaces
+    server_name: str | None = None  # the saved list behind these workspaces, when run by `bunko`
+    owner: str | None = None  # the login that may stop serving workspaces from the web page
+    local_only = False  # listening only on this machine
     index: SearchIndex
     access = Access()
     contents = None  # ContentSearch
@@ -223,9 +226,11 @@ class Handler(BaseHTTPRequestHandler):
         self.login = decision.login
 
         if self.command == "POST":
-            if path != PREFIX + "api/places":
-                return self.send_text(HTTPStatus.NOT_IMPLEMENTED, "bunko is read-only")
-            return self.change_places()
+            if path == PREFIX + "api/places":
+                return self.change_places()
+            if path == PREFIX + "api/workspaces":
+                return self.change_workspaces()
+            return self.send_text(HTTPStatus.NOT_IMPLEMENTED, "bunko is read-only")
         if decision.cookie:
             self.pending.append(("Set-Cookie", decision.cookie))
         if decision.clean_url is not None:
@@ -373,6 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                 "name": self.root.first if len(self.root.roots) == 1 else "Bunko",
                 "host": socket.gethostname(),
                 "hidden": self.root.show_hidden,
+                "manage": self.may_manage(),
                 "access": {"mode": self.access.mode, "user": self.user},
                 "features": {
                     "thumbnails": bool(self.thumbs and self.thumbs.available),
@@ -384,14 +390,19 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def api_search(self, query: dict) -> None:
-        results = self.index.search(_arg(query, "q"))
+        results = self.index.search(_arg(query, "q"), self.within(query))
         self.send_json({"results": results, **self.index.status()})
 
     def api_grep(self, query: dict) -> None:
         if not self.contents:
             return self.not_found()
         self.index.refresh()
-        return self.send_json(self.contents.search(_arg(query, "q")))
+        return self.send_json(self.contents.search(_arg(query, "q"), self.within(query)))
+
+    def within(self, query: dict) -> str:
+        """The workspace a search is limited to (?in=NAME), if it's one this server serves."""
+        name = _arg(query, "in")
+        return name if name in self.root.roots else ""
 
     def api_places(self, query: dict) -> None:
         if not self.places:
@@ -450,10 +461,8 @@ class Handler(BaseHTTPRequestHandler):
         }
         return self.send_bytes(data, kind, headers=headers)
 
-    def change_places(self) -> None:
-        """The one write: recent files, favorites, and tags, kept outside the served folder."""
-        if not self.places:
-            return self.not_found()
+    def read_change(self):
+        """The JSON object a write sends, or None after answering a request that may not write."""
         # Cross-site requests can't set a custom header or a JSON content type
         # without a CORS preflight, which bunko never grants. Sec-Fetch-Site
         # catches the rest in current browsers.
@@ -463,14 +472,16 @@ class Handler(BaseHTTPRequestHandler):
             or "application/json" not in self.headers.get("Content-Type", "")
             or (site is not None and site not in ("same-origin", "none"))
         ):
-            return self.send_error_json("refused", HTTPStatus.FORBIDDEN)
+            self.send_error_json("refused", HTTPStatus.FORBIDDEN)
+            return None
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
         if length < 0 or length > MAX_BODY:
             self.close_connection = True
-            return self.send_error_json("too large", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            self.send_error_json("too large", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            return None
         try:
             raw = self.rfile.read(length)
             self.body_read = True
@@ -478,12 +489,51 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(change, dict):
                 raise ValueError("not an object")
         except ValueError:
-            return self.send_error_json("bad request", HTTPStatus.BAD_REQUEST)
+            self.send_error_json("bad request", HTTPStatus.BAD_REQUEST)
+            return None
+        return change
+
+    def change_places(self) -> None:
+        """Recent files, favorites, and tags, kept outside the served folders."""
+        if not self.places:
+            return self.not_found()
+        change = self.read_change()
+        if change is None:
+            return None
         try:
             view = self.places.apply(self.login, change)
         except PlaceError as error:
             return self.send_error_json(str(error), HTTPStatus.BAD_REQUEST)
         return self.send_json(view)
+
+    def may_manage(self) -> bool:
+        """Whether this request may stop serving a workspace: anyone on a server only this machine can reach,
+        and otherwise only the server's owner. Adding a workspace is never done through the web page."""
+        if not self.server_name:
+            return False
+        if self.access.mode == "open" and self.local_only:
+            return True
+        return bool(self.owner and self.login and self.login.lower() == self.owner.lower())
+
+    def change_workspaces(self) -> None:
+        """Stop serving a workspace: {"op": "remove", "name": NAME}. Nothing on disk changes."""
+        if not self.may_manage():
+            return self.send_error_json("only the server's owner can do that", HTTPStatus.FORBIDDEN)
+        change = self.read_change()
+        if change is None:
+            return None
+        name = change.get("name")
+        if change.get("op") != "remove" or name not in self.root.roots:
+            return self.send_error_json("bad request", HTTPStatus.BAD_REQUEST)
+        try:
+            saved.remove(self.server_name, name)
+        except saved.SavedError as error:
+            return self.send_error_json(str(error), HTTPStatus.BAD_REQUEST)
+        # Served no more from this moment; the server's watch of its list catches up the rest.
+        self.root.roots = {key: root for key, root in self.root.roots.items() if key != name}
+        self.index.built_at = 0
+        self.index.refresh()
+        return self.send_json({"workspaces": list(self.root.roots)})
 
     def list_dir(self, real: str) -> list:
         entries = []

@@ -49,6 +49,12 @@ bunko 8099 ~/reports   # choose the port and the folder
 
 Bunko prints the address to open, then serves until you press `Ctrl+C`.
 
+**One server, many folders.** While it runs, `bunko` in another folder, from
+any terminal, adds that folder to the same server as another **workspace** and
+prints its link. Workspaces are saved: `bunko up` brings them all back, and
+`bunko remove NAME` stops serving one. `--temp` serves a folder only until the
+server stops. See [the CLI reference](https://github.com/ivanfarevalo/bunko/blob/main/docs/cli.md#serving).
+
 ### 3. Open it
 
 | Where Bunko runs | How to open it |
@@ -61,7 +67,7 @@ Bunko prints the address to open, then serves until you press `Ctrl+C`.
 ### 4. Keep it running (optional)
 
 ```bash
-tmux new-session -d -s bunko 'bunko 8099 ~/reports'             # in tmux
+tmux new-session -d -s bunko 'bunko up'                          # in tmux, with your saved workspaces
 bunko service install --name reports -- 8099 ~/reports          # as a systemd user service
 ```
 
