@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased (0.7.0)
+
+Each project's documents in its own git-ignored Bunko folder.
+
+- **The Bunko folder.** A project's documents, notes, and experiments go in
+  `bunko/` at its top, which git ignores (it holds its own `.gitignore`), so
+  nothing Bunko writes is tracked and the repo's own folders and `.gitignore`
+  are never touched. Bunko owns the arrangement inside it (`docs/`, `notes/`,
+  `experiments/<date>_<slug>/`: the new `bunko` layout, now the default for
+  projects), so there's no layout to fit around the repo. A new project is
+  asked one thing: documents in its `bunko/` folder, or in a folder outside it
+  (`bunko doc project --home FOLDER`). A project's `.bunko/` settings folder
+  ignores itself too, when Bunko makes it.
+- **Keeping a document in the repo** is a choice: `bunko doc keep FILE --to
+  FOLDER` copies it, with its files, or a whole folder such as an experiment's
+  `src/`, into the project.
+- **Worktrees.** Bunko uses the repository's main checkout, whichever
+  worktree a session runs in, so documents written by an agent in its own
+  worktree are where you look and outlive the worktree. `bunko doc write FILE`
+  writes standard input into a Bunko or experiments folder, for agents whose
+  file tools are limited to their worktree.
+- **The look is always asked.** `bunko doc init` refuses to run without
+  `--defaults` or `--style`, and `/bunko` asks again rather than assume
+  defaults, even in background sessions.
+- `bunko doc layout add --from L` warns when L's starter files (a README
+  naming its folders) may no longer match a changed arrangement; `--no-files`
+  leaves them out.
+- Projects set up before 0.7 keep their documents where they are.
+
 ## 0.6.1
 
 Setting up where the work is.

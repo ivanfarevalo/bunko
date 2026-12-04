@@ -289,3 +289,35 @@ project's experiments are called experiments, not projects, to avoid "a
 project with a projects folder". The old `root`, its `layout`, and
 `--workspace` are read as the experiments folder, the experiment layout, and
 `--experiment`.
+
+## The Bunko folder (2026-12-04)
+
+Trying 0.6.1 on a new project showed that fitting documents into each repo's
+own structure costs more than it gives: `.gitignore` collisions (a `data/`
+rule hiding a document's files), a pull request just to see a developer
+document, and documents left behind in agent worktrees. Most of what Bunko
+writes is for the developer, not the repo.
+
+Decided with Ivan:
+- **A visible `bunko/` folder** at the project's top holds its documents,
+  notes, and experiments, and ignores itself with its own `.gitignore` (`*`).
+  Visible, so it needs no special case in the server and people see it.
+  Bunko owns its arrangement (the `bunko` layout), so "layout" no longer
+  means fitting around the repo.
+- **Settings stay in a hidden `.bunko/`**, also self-ignoring. Kept apart from
+  the documents folder so its location (`home`) is a setting: the documents
+  folder can be renamed or moved outside the project without touching where
+  settings are found.
+- **Per project, asked once:** documents in its `bunko/` (default) or a folder
+  outside it. Never one global folder by default.
+- **After the first document**, the agent says where it went and that it's
+  git-ignored, and invites changes: elsewhere, organized differently, or kept
+  in the repo (`bunko doc keep`, a copy, only after asking).
+- **Worktrees:** every command maps a path in a linked worktree to the main
+  checkout (`git rev-parse --git-common-dir`). `bunko doc write` covers agents
+  whose file tools can't leave their worktree; whether any harness needs it is
+  still to be tested.
+- **Existing setups are left alone**: projects using the `project` layout keep
+  writing inside the repo, and folder-wide experiments folders keep working.
+- The look question can't be skipped: `bunko doc init` needs `--defaults` or
+  `--style`.

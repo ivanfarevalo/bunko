@@ -185,6 +185,12 @@ section and scoped search, and stopping a workspace from the page. See
 only defaults-or-personalize; each place is set up once, with a suggested
 layout read from the repo, and a repo under a set-up folder is asked whether
 to keep that setup or have its own.
+**0.7.0** (in progress, 2026-12-04): trying 0.6.1 on a second machine showed
+per-repo layouts fight the repo (ignore rules, a PR just to see a document)
+and that documents written in an agent's worktree get stranded there. Each
+project now gets its own git-ignored `bunko/` folder that Bunko arranges,
+always in the main checkout; keeping something in the repo is opt-in
+(`bunko doc keep`).
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh

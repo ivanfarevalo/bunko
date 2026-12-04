@@ -120,43 +120,64 @@ Three words for three things:
 | | What it is | Examples |
 |---|---|---|
 | **Workspace** | A folder Bunko serves | `~/work`, `~/notes` |
-| **Project** | A folder marked as one, usually a repo. Its documents go inside it, by its layout. | `~/work/app` |
-| **Experiment** | A dated folder in an **experiments folder**, with its own documents | `~/work/experiments/20261202_gate-tuning` |
+| **Project** | A folder marked as one, usually a repo. Its documents go in its **Bunko folder**. | `~/work/app` |
+| **Experiment** | A dated folder in an **experiments folder**, with its own code, runs, and documents | `~/work/app/bunko/experiments/20261202_gate-tuning` |
+
+**A project's documents stay out of git.** They go in its Bunko folder,
+`bunko/` at the project's top, which ignores itself (it holds a `.gitignore`
+with `*`), so nothing in it is tracked and Bunko never edits the repo's own
+`.gitignore` or folders. The project's settings go in `.bunko/`, which also
+ignores itself. Inside the Bunko folder, Bunko owns the arrangement, so it
+never has to fit around the repo's own `docs/` or `data/`:
+
+```
+~/work/app/                        project
+├── .bunko/doc.json                {"project": true, "home": "bunko", "layout": "bunko", …}   (git-ignored)
+└── bunko/                         its Bunko folder (git-ignored)
+    ├── docs/                      documents; docs/build/ rebuilds them, docs/data/ holds their files
+    ├── notes/                     write-ups, plans, working notes
+    └── experiments/               its experiments folder
+        └── 20261202_gate-tuning/  experiment (documents in report/)
+```
+
+The Bunko folder can also be outside the project (`bunko doc project --home
+~/notes/app`), such as a folder you already keep notes or experiments in.
+To put a document in the repo itself, where git sees it, copy it there:
+`bunko doc keep FILE --to docs/reports` copies it with its files (or a whole
+folder, such as a winning experiment's `src/`), and nothing else is moved.
+
+**Worktrees.** An agent often works in a git worktree, its own checkout of
+the repo. Git-ignored folders exist only in the checkout that has them, so
+Bunko always uses the main checkout's `.bunko/` and `bunko/`: a document
+written from a worktree is where you look, and stays when the worktree is
+deleted. For an agent whose own file tools may only write inside its
+worktree, `bunko doc write FILE` writes standard input to a file in a Bunko
+folder or experiments folder (and nowhere else).
 
 A document goes to the **closest experiment or project** above the folder the
 agent works in, found the way git finds a repo. Projects are optional: a
-workspace can just have an experiments folder. And a project can have its own:
+workspace can just have an experiments folder.
 
-```
-~/work/app/                        project (documents in reports/)
-├── .bunko/doc.json                {"project": true, "experiments": "experiments"}
-├── reports/
-└── experiments/                   experiments folder
-    └── 20261202_gate-tuning/      experiment (documents in report/)
-```
-
-Working in `app/src/` puts documents in `app/reports/`; working in the
-experiment puts them in its `report/`. Outside both, `/bunko` asks: an
-existing experiment, a new one, or setting the repo up as a project.
-
-**Setting up a place happens where the work is.** The first `/bunko` ever asks
-one thing: use the defaults, or personalize your style, theme, and fonts. Each new place, such as a repo nothing
-has been written for yet, gets set up the first time a document is written for
-it: the agent reads the project (a git repository's top folder, or, without
-git, the folder that holds the work) and proposes where documents, notes, and
-experiments should go. You take the suggestion or change it, and it's saved
-in the project's `.bunko/`, so no later session asks again. `bunko doc where FOLDER` shows whether a place is set up:
-inside a project or an experiment, or under a folder whose settings name an
-experiments folder for everything in it (a folder of many repos). A repo in
-such a folder is asked once whether to keep using that setup or have its own;
-keeping it (`bunko doc follow`) is remembered in your own settings, so nothing
-is written into the repo. An experiments folder in your own settings only
-covers itself.
+**Setting up happens where the work is.** The first `/bunko` ever asks one
+thing: use the defaults, or personalize your style, theme, and fonts. A new
+project is asked one more: its documents in a `bunko/` folder in it
+(the default), or in a folder outside it. After the first document, the
+agent says where it was saved, and that you can ask for documents to be saved
+elsewhere, organized differently, or kept in the repo. `bunko doc where FOLDER`
+shows whether a place is set up: inside a project or an experiment, or under a
+folder whose settings name an experiments folder for everything in it (a
+folder of many repos). A repo in such a folder is asked once whether to keep
+using that setup or have its own; keeping it (`bunko doc follow`) is
+remembered in your own settings, so nothing is written into the repo. An
+experiments folder in your own settings only covers itself. Projects set up
+before 0.7 (documents inside the repo, by the `project` layout) keep working
+as they are.
 
 ```bash
 bunko doc where ~/work/app                         # set up yet? and what's there to go on
-bunko doc project                                  # mark this git repository (its top folder) as a project
-bunko doc project ~/work/app --experiments experiments
+bunko doc project                                  # this git repository, documents in its bunko/ folder
+bunko doc project ~/work/app --home ~/notes/app    # documents outside it
+bunko doc keep bunko/docs/design.html --to docs/   # copy one into the repo
 bunko doc config set experiments ~/work/experiments --scope ~/work   # a workspace's experiments folder
 ```
 
@@ -165,11 +186,13 @@ folders and files it begins with, and where each document kind goes. Projects
 use the `layout` setting, experiments `experiment_layout`. Agents add files and
 folders as the work needs them, and you can rearrange freely. How the work
 itself is done (running code, recording runs) belongs in your agent's
-instructions, such as a `CLAUDE.md`, not in the layout. Marking a project never
-adds files to it; a new experiment gets its layout's starter files.
+instructions, such as a `CLAUDE.md`, not in the layout. Marking a project
+never adds files to the repo's own folders: its Bunko folder and a new
+experiment get their layout's starter files.
 
 | Layout | Folder | Starts with | Documents | Builders | Document files |
 |---|---|---|---|---|---|
+| **bunko** | the Bunko folder | `README.md`, `docs/`, `notes/`, `experiments/` | `docs/`; write-ups in `notes/` | `docs/build/` | `docs/data/<document>/` |
 | **simple** | `{slug}` | `README.md`, `data/` | top level | `build/` | `data/<document>/` |
 | **project** | `{slug}` | `README.md`, `reports/`, `notes/`, `data/` | `reports/`; write-ups in `notes/` | `reports/build/` | `reports/data/<document>/` |
 | **experiment** | `{date}_{slug}` | `README.md`, `src/`, `configs/`, `data/`, `runs/`, `results/`, `report/`, `notes/` | `report/`; write-ups in `notes/` | `report/build/` | `report/data/<document>/` |
@@ -279,13 +302,15 @@ Every command prints JSON.
 
 | Command | Does |
 |---|---|
-| `bunko doc init [--experiments F] [--experiment-layout L] [--layout L] [--style S] [--theme T] [--fonts F]` | First-time setup |
+| `bunko doc init --defaults \| --style S [--theme T] [--fonts F] [--experiments F] [--experiment-layout L] [--layout L]` | First-time setup. The look is a choice: it refuses to run without `--defaults` or `--style`. |
 | `bunko doc where [FOLDER]` | Whether a place has a home for documents yet, and what's there (its git repository, existing `docs`/`notes`/`reports`/`experiments` folders, README) |
 | `bunko doc follow [FOLDER]` | Keep using the setup of the folder above this place (its experiments folder), without asking again. Saved in your own settings. |
-| `bunko doc project [FOLDER] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder as a project (default: the top of this git repository, else this folder) |
+| `bunko doc project [FOLDER] [--home F] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder as a project (default: the top of this git repository, else this folder), with its documents in its git-ignored `bunko/` folder or in `--home` |
+| `bunko doc keep FILE --to FOLDER` | Copy a document (with its files) or a folder from the Bunko folder into the project, where git sees it |
+| `bunko doc write FILE` | Write standard input to a file in a Bunko folder or experiments folder, for agents whose own tools can't |
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `experiments`, `experiment_layout`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |
-| `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts |
+| `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts (`add --from L --no-files` leaves out L's starter files) |
 | `bunko doc style list\|new\|use` | Manage styles: colors and fonts |
 | `bunko doc theme list\|new\|use` | Manage themes: the page's structure |
 | `bunko doc new KIND "Title" [--experiment NAME \| --in FOLDER]` | Find the experiment or project (or start an experiment) and the document, never overwriting one. Prints the paths, the guidelines and audience, the document's data folder, and the Bunko link. |

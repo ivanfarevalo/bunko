@@ -12,11 +12,12 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 from html import escape, unescape
 
 from .. import registry
-from .config import PROJECT_DIR, ConfigError, Settings
+from .config import PROJECT_DIR, ConfigError, Settings, in_main_checkout
 from .themes import THEME_BLOCK, UNMARKED_BLOCK, Theme, slugify
 
 META = re.compile(r'<meta\s+name="bunko:(\w+)"\s+content="([^"]*)"', re.I)
@@ -141,7 +142,9 @@ def git_root(path: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     top = done.stdout.strip()
-    return top if done.returncode == 0 and top else None
+    return (
+        in_main_checkout(top) if done.returncode == 0 and top else None
+    )  # a worktree's main checkout
 
 
 def where(folder: str) -> dict:
@@ -178,6 +181,7 @@ def where(folder: str) -> dict:
         "how": how,
         "above": above,
         "at": found[0] if found else None,
+        "home": settings.home if how == "project" else None,
         "experiments": settings.experiments,
         "repo": repo,
         "suggested_project": base,
@@ -186,6 +190,62 @@ def where(folder: str) -> dict:
         "personal_settings": bool(settings.user),
         "scopes": [path for path, _ in settings.scopes],
     }
+
+
+def ignore_itself(folder: str) -> None:
+    """Make a folder git ignores entirely, without touching the repository's own .gitignore."""
+    os.makedirs(folder, exist_ok=True)
+    marker = os.path.join(folder, ".gitignore")
+    if not os.path.exists(marker):
+        with open(marker, "w", encoding="utf-8") as out:
+            out.write("# Bunko's folder: kept out of git. Delete this file to track it.\n*\n")
+
+
+def keep(path: str, to: str, project: str | None = None) -> dict:
+    """Copy a document (with its files) or a folder from Bunko's folder into the repository, where git sees it.
+    Nothing is moved or overwritten."""
+    path = in_main_checkout(path)
+    if not os.path.exists(path):
+        raise ConfigError(f"No such file or folder: {path}")
+    root = project or Settings(os.path.dirname(path)).project or git_root(path)
+    if not root:
+        raise ConfigError("Not in a project: pass --project FOLDER")
+    target = to if os.path.isabs(to) else os.path.join(root, to)
+    dest = os.path.join(target, os.path.basename(path.rstrip(os.sep)))
+    if os.path.exists(dest):
+        raise ConfigError(f"Already there, left as it is: {dest}")
+    copied = [dest]
+    os.makedirs(target, exist_ok=True)
+    if os.path.isdir(path):
+        shutil.copytree(path, dest)
+    else:
+        shutil.copy2(path, dest)
+        files = os.path.join(
+            os.path.dirname(path), "data", stem(path)
+        )  # its images and data, linked relatively
+        if path.endswith((".html", ".htm")) and os.path.isdir(files):
+            beside = os.path.join(target, "data", stem(path))
+            if not os.path.exists(beside):
+                shutil.copytree(files, beside)
+                copied.append(beside)
+    return {"kept": copied, "project": root}
+
+
+def write(path: str, content: bytes) -> dict:
+    """Write a file into a Bunko folder or experiments folder, for agents whose own file tools can't reach it
+    (one working in a worktree, say). A path in a worktree is written in the main checkout."""
+    path = in_main_checkout(path)
+    settings = Settings(os.path.dirname(path))
+    allowed = [folder for folder in (settings.home, settings.experiments) if folder]
+    if not any(_inside(os.path.realpath(path), os.path.realpath(folder)) for folder in allowed):
+        raise ConfigError(
+            "bunko doc write only writes into a project's Bunko folder or an experiments folder: "
+            + (", ".join(allowed) or "none here")
+        )
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as out:
+        out.write(content)
+    return {"written": path, "bytes": len(content)}
 
 
 def at(path: str, what: str) -> Settings:
@@ -284,10 +344,16 @@ def new(
     settings = at(path, what)
     definition = settings.kind(kind)
     created = [] if exists else create(settings, path)
-    document = document_path(settings, path, kind, title)
+    home = settings.home if what == "project" else None
+    if home and not os.path.isdir(home):  # the project's Bunko folder, made on first use
+        ignore_itself(home)
+        created += create(settings, home)
+    base = home or path  # a project with a Bunko folder keeps its documents there, not in the repo
+    document = document_path(settings, base, kind, title)
     result = {
         "in": what,
         "folder": path,
+        "home": home,
         "created": not exists,
         "files_created": created,
         "layout": settings.layout_name,
@@ -297,8 +363,8 @@ def new(
         "audience": definition.get("audience", ""),
         "guidelines": settings.guidelines(kind),
         "theme": definition.get("theme") or settings.data["theme"],
-        "data": data_path(settings, path, document),
-        "builder": builder_path(settings, path, document) if definition.get("builder") else None,
+        "data": data_path(settings, base, document),
+        "builder": builder_path(settings, base, document) if definition.get("builder") else None,
     }
     if not result["existed"]:
         os.makedirs(os.path.dirname(document), exist_ok=True)
@@ -306,7 +372,7 @@ def new(
         with open(document, "w", encoding="utf-8") as out:
             out.write(Theme(result["theme"], settings).render(spec))
         if result["builder"] and not os.path.exists(result["builder"]):
-            write_builder(result["builder"], document, spec, path)
+            write_builder(result["builder"], document, spec, base)
     result["link"] = link(document)
     return result
 

@@ -170,7 +170,29 @@ README_EXPERIMENT = """# {name}
 (Repositories and commits.)
 """
 
+README_BUNKO = """# Bunko
+
+Bunko's folder for this project: documents, notes, and experiments, kept out of git (this folder
+ignores itself). To keep one in the repo, ask, or run `bunko doc keep FILE --to FOLDER`.
+
+- `docs/`: documents about the project; `docs/build/` rebuilds them, `docs/data/` holds their files.
+- `notes/`: write-ups, plans, and working notes.
+- `experiments/`: one dated folder per experiment, with its own code, runs, and report.
+"""
+
 LAYOUTS = {
+    "bunko": {
+        "description": "Bunko's own folder in a project (bunko/, git-ignored): docs, notes, and experiments.",
+        "guidelines": "Documents about the project go in docs/, plans and working notes in notes/, and each "
+        "experiment in experiments/<date>_<slug>/. Nothing here is in git; when the user wants something in the "
+        "repo, copy it there with bunko doc keep, after asking.",
+        "folder": "{slug}",
+        "subdirs": ["docs", "docs/build", "docs/data", "notes", "experiments"],
+        "files": {"README.md": README_BUNKO},
+        "places": {"write-up": "notes", "*": "docs"},
+        "builders": "docs/build",
+        "data": "docs/data",
+    },
     "simple": {
         "description": "A folder per workspace: reports at the top, their files in data/.",
         "guidelines": "Keep the README's list of reports current. Put plans (PLAN.md) and working notes in notes/ "
