@@ -181,6 +181,10 @@ experiments, found the way git finds a repo, so documents go where the work is.
 from any terminal with `bunko FOLDER`, named servers, the sidebar's Workspaces
 section and scoped search, and stopping a workspace from the page. See
 [Workspaces design](Workspaces-Design.md).
+**0.6.1**, the same day: setup happens where the work is. The first run asks
+only defaults-or-personalize; each place is set up once, with a suggested
+layout read from the repo, and a repo under a set-up folder is asked whether
+to keep that setup or have its own.
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh

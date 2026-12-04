@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
+
+Setting up where the work is.
 
 - **Setting up where the work is.** The first `/bunko` asks one thing: use
   the defaults, or personalize your style, theme, and fonts (`bunko doc init`
