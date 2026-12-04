@@ -147,28 +147,36 @@ def git_root(path: str) -> str | None:
 def where(folder: str) -> dict:
     """What Bunko knows about a place, for deciding whether it needs setting up.
 
-    covered: documents for work here already have a home, so there's nothing to ask:
-    - "project" or "experiment": the folder is inside one;
-    - "workspace": a folder scope above it sets an experiments folder, as a folder of many repos can.
+    how: what gives documents for work here a home:
+    - "project" or "experiment": the folder is inside one, and that's settled;
+    - "workspace": a folder scope above sets an experiments folder for everything under it, as a folder of many
+      repos can. A repo there may want its own setup, so this counts as settled only once the user chose to keep
+      it for that place (`bunko doc follow`).
     An experiments folder set only in the user's own settings covers what's inside it, not every repo.
+    covered: settled, so there's nothing to ask.
     """
     folder = os.path.abspath(os.path.expanduser(folder))
     settings = Settings(folder)
     found = current(folder)
     how = found[1] if found else None
     source = settings.sources.get("experiments", "")
+    above = None
     if (
         how is None
         and settings.experiments
         and os.path.basename(os.path.dirname(source)) == PROJECT_DIR
     ):
         how = "workspace"
+        above = os.path.dirname(os.path.dirname(source))
     repo = git_root(folder)
     base = repo or folder
+    followed = [os.path.abspath(path) for path in settings.user.get("follow", [])]
+    covered = how in ("project", "experiment") or (how == "workspace" and base in followed)
     return {
         "folder": folder,
-        "covered": how is not None,
+        "covered": covered,
         "how": how,
+        "above": above,
         "at": found[0] if found else None,
         "experiments": settings.experiments,
         "repo": repo,

@@ -147,8 +147,11 @@ git, the folder that holds the work) and proposes where documents, notes, and
 experiments should go. You take the suggestion or change it, and it's saved
 in the project's `.bunko/`, so no later session asks again. `bunko doc where FOLDER` shows whether a place is set up:
 inside a project or an experiment, or under a folder whose settings name an
-experiments folder for everything in it (a folder of many repos). An
-experiments folder in your own settings only covers itself.
+experiments folder for everything in it (a folder of many repos). A repo in
+such a folder is asked once whether to keep using that setup or have its own;
+keeping it (`bunko doc follow`) is remembered in your own settings, so nothing
+is written into the repo. An experiments folder in your own settings only
+covers itself.
 
 ```bash
 bunko doc where ~/work/app                         # set up yet? and what's there to go on
@@ -278,6 +281,7 @@ Every command prints JSON.
 |---|---|
 | `bunko doc init [--experiments F] [--experiment-layout L] [--layout L] [--style S] [--theme T] [--fonts F]` | First-time setup |
 | `bunko doc where [FOLDER]` | Whether a place has a home for documents yet, and what's there (its git repository, existing `docs`/`notes`/`reports`/`experiments` folders, README) |
+| `bunko doc follow [FOLDER]` | Keep using the setup of the folder above this place (its experiments folder), without asking again. Saved in your own settings. |
 | `bunko doc project [FOLDER] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder as a project (default: the top of this git repository, else this folder) |
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `experiments`, `experiment_layout`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |

@@ -138,12 +138,19 @@ document is about, or where its top is, ask. Then run:
     bunko doc where FOLDER
 
 - `covered: true`: the place already has a home for documents. `how` says
-  which: inside a project or an experiment (write there), or `workspace`: a
-  folder above sets an experiments folder for everything under it, as a
-  folder of many repos does (the document goes in the matching experiment,
-  `bunko doc list NAME`, or a new one). Don't ask anything; go on.
-- `covered: false`: **a place not set up yet**, such as a new repo, or one
-  outside where the user has worked before. Ask once, in one short question,
+  which: inside a project or an experiment (write there), or `workspace`: the
+  user chose to keep using the setup of a folder above (`above`), whose
+  experiments folder holds the work (the document goes in the matching
+  experiment, `bunko doc list NAME`, or a new one). Don't ask anything; go on.
+- `covered: false` and `how: workspace`: a folder above (`above`) is set up,
+  but this place (a repo inside it, say) hasn't been decided. It may want the
+  same or its own, so ask one short question: "Keep using the setup from
+  ABOVE (documents in its experiments folder), or set up PROJECT on its
+  own?" Default: keep. On keep, run `bunko doc follow PROJECT` (saved in the
+  user's own settings, so nothing is written into the repo) and go on. On
+  its own, set it up as below.
+- `covered: false` otherwise: **a place not set up yet**, such as a new
+  repo, or one outside where the user has worked before. Ask once, in one short question,
   and save the answer in that place, so no session asks again: "This is a
   new place, PROJECT. I suggest: documents in …, notes in …, experiments in …
   Use this, or set it up differently?" Default: the suggestion. To make it:

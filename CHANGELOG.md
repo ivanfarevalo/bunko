@@ -14,6 +14,10 @@
   place is set up and what's there. An experiments folder set in a folder
   above covers everything under it; one set only in your own settings
   covers just itself.
+- A repo inside a folder that's set up (one whose settings name a shared
+  experiments folder) is asked once: keep using that setup, or set up its
+  own. Keeping it (`bunko doc follow`) is remembered in your own settings,
+  without writing anything into the repo.
 - `bunko doc project` marks the top of the git repository by default, not
   the folder you're in.
 

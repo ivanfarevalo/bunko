@@ -418,7 +418,18 @@ class ProjectsAndExperiments(Case):
         )  # a user default isn't a home for every repo
         self.run_doc("config", "set", "experiments", "experiments", "--scope", str(team))
         tool = self.run_doc("where", str(team / "tool"))[0]
+        self.assertEqual(
+            (tool["covered"], tool["how"], tool["above"]), (False, "workspace", str(team))
+        )
+        kept, _, _ = self.run_doc("follow", str(team / "tool"))  # keep using the team's setup here
+        self.assertEqual(kept["follows"], str(team))
+        self.assertFalse(
+            (team / "tool" / ".bunko").exists()
+        )  # a personal choice, not written into the repo
+        tool = self.run_doc("where", str(team / "tool"))[0]
         self.assertEqual((tool["covered"], tool["how"]), (True, "workspace"))
+        _, _, err = self.run_doc("follow", str(mine), ok=False)
+        self.assertIn("Nothing above", err)
         inside = self.run_doc("where", str(team / "experiments" / "20261201_gate"))[0]
         self.assertEqual(
             (inside["how"], inside["at"]),

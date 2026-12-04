@@ -186,6 +186,16 @@ def build_parser() -> argparse.ArgumentParser:
         "folder", nargs="?", default=".", help="the folder the work is in (default: this one)"
     )
 
+    follow = sub.add_parser(
+        "follow",
+        help="keep using the setup above this place (a shared experiments folder), without asking again",
+    )
+    follow.add_argument(
+        "folder",
+        nargs="?",
+        help="the place (default: the top of this git repository, else this folder)",
+    )
+
     listing = sub.add_parser("list", help="the documents in an experiment or project")
     listing.add_argument(
         "where", nargs="?", help="experiment name, or a folder; default: the one you're in"
@@ -481,6 +491,27 @@ def cmd_where(args) -> None:
     emit(workspace.where(args.folder))
 
 
+def cmd_follow(args) -> None:
+    given = args.folder or workspace.git_root(os.getcwd()) or "."
+    folder = os.path.abspath(os.path.expanduser(given))
+    if not os.path.isdir(folder):
+        raise ConfigError(f"No folder {folder}")
+    place = workspace.where(folder)
+    if place["how"] != "workspace":
+        raise ConfigError(
+            f"Nothing above {folder} to keep using: set it up as a project (`bunko doc project`)"
+        )
+
+    def change(data):
+        follow = [path for path in data.get("follow", []) if os.path.abspath(path) != folder]
+        data["follow"] = [*follow, folder]
+
+    path = config.update(
+        change, "user"
+    )  # a personal choice: nothing is written into the place itself
+    emit({"saved": path, "follows": place["above"], "folder": folder})
+
+
 def cmd_project(args) -> None:
     given = args.path or workspace.git_root(os.getcwd()) or "."
     folder = os.path.abspath(os.path.expanduser(given))
@@ -595,5 +626,6 @@ COMMANDS = {
     "restyle": cmd_restyle,
     "project": cmd_project,
     "where": cmd_where,
+    "follow": cmd_follow,
     "sample": cmd_sample,
 }
