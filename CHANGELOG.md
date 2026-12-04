@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-- **Setting up where the work is.** `/bunko` asks for personal settings
-  (style, theme) once, and sets up each place when it's first used: it finds
+- **Setting up where the work is.** The first `/bunko` asks one thing: use
+  the defaults, or personalize your style, theme, and fonts (`bunko doc init`
+  with no options saves the defaults, so it isn't asked again). Each place is
+  set up when it's first used, with a suggestion you take or change: it finds
   the project the session's work is about, not just the folder it started
-  in, reads the repo (its top level, README, docs, existing notes, reports,
+  in (a git repository's top folder, or, without git, the folder that holds
+  the work), reads it (its top level, README, docs, existing notes, reports,
   and experiments folders), and proposes a layout that fits, saved in that
   place so no session asks again. `bunko doc where FOLDER` says whether a
   place is set up and what's there. An experiments folder set in a folder

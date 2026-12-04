@@ -140,11 +140,12 @@ experiment puts them in its `report/`. Outside both, `/bunko` asks: an
 existing experiment, a new one, or setting the repo up as a project.
 
 **Setting up a place happens where the work is.** The first `/bunko` ever asks
-only for personal things (your style). Each new place, such as a repo nothing
+one thing: use the defaults, or personalize your style, theme, and fonts. Each new place, such as a repo nothing
 has been written for yet, gets set up the first time a document is written for
-it: the agent reads the repo and proposes where documents, notes, and
-experiments should go, then saves that in the repo's `.bunko/`, so no later
-session asks again. `bunko doc where FOLDER` shows whether a place is set up:
+it: the agent reads the project (a git repository's top folder, or, without
+git, the folder that holds the work) and proposes where documents, notes, and
+experiments should go. You take the suggestion or change it, and it's saved
+in the project's `.bunko/`, so no later session asks again. `bunko doc where FOLDER` shows whether a place is set up:
 inside a project or an experiment, or under a folder whose settings name an
 experiments folder for everything in it (a folder of many repos). An
 experiments folder in your own settings only covers itself.

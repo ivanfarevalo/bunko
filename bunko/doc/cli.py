@@ -257,6 +257,12 @@ def cmd_init(args) -> None:
 
     def change(data):
         data.update(values)
+        if args.scope in (
+            None,
+            "user",
+        ):  # "the defaults" is an answer too: keep it, so setup isn't asked again
+            for key in ("style", "theme", "fonts"):
+                data.setdefault(key, config.DEFAULTS[key])
 
     path = config.update(change, args.scope)
     settings = Settings(config.scope_folder(args.scope))

@@ -49,10 +49,13 @@ Settings come in two parts, asked at different times:
   document kinds or guidelines that belong to that work. See step 3.
 
 - If `configured` is false, this is the first run. Show the overview, then
-  ask only the personal choices, in one short question: the style (house,
-  unless they want their own: they can describe it or point you at an
-  example) and anything else they care to set. Save with
-  `bunko doc init --style …`. The place is set up in step 3, where the work is.
+  ask one short question: **use the defaults, or personalize?** Default:
+  the defaults (the house style and theme, web fonts), so people who just want
+  to get going answer once and go. If they choose the defaults, save with
+  `bunko doc init`. If they want their own, ask what they'd like (they can
+  describe it, or point you at an example: a PDF, a website, an image), make
+  the style as in "Look" below, and save with `bunko doc init --style NAME …`.
+  The place is set up in step 3, where the work is.
 - After that setup, offer a first look: a short explainer of the folder
   they're in (a real document about their own work), or a reference page of
   every building block (`bunko doc sample`, which prints its link). If
@@ -126,8 +129,11 @@ Three words, used the same way with the user:
 **Find the place the work is about.** It's where the files this session is
 working on live (their repository's top folder), not necessarily the folder
 the session started in: sessions often start above a repo, or in a
-subfolder, or work across several. If it's unclear which project the document
-is about, ask. Then run:
+subfolder, or work across several. Not every project is a git repository:
+when there's none, decide the project's top folder from what's there (the
+folder that holds the work's files and its README, docs, or notes), and pass
+it explicitly to the commands below. If it's unclear which project the
+document is about, or where its top is, ask. Then run:
 
     bunko doc where FOLDER
 
@@ -137,8 +143,10 @@ is about, ask. Then run:
   folder of many repos does (the document goes in the matching experiment,
   `bunko doc list NAME`, or a new one). Don't ask anything; go on.
 - `covered: false`: **a place not set up yet**, such as a new repo, or one
-  outside where the user has worked before. Ask once, and save the answer in
-  that place, so no session asks again:
+  outside where the user has worked before. Ask once, in one short question,
+  and save the answer in that place, so no session asks again: "This is a
+  new place, PROJECT. I suggest: documents in …, notes in …, experiments in …
+  Use this, or set it up differently?" Default: the suggestion. To make it:
   1. Look first. Read the repo's top level, its `guides` (README,
      CONTRIBUTING, CLAUDE.md, AGENTS.md), its docs or wiki, and the folders
      `bunko doc where` lists as `existing` (`docs`, `notes`, `reports`,

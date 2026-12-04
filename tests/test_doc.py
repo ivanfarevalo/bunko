@@ -85,9 +85,23 @@ class Settings(Case):
     def test_init_writes_every_setting(self):
         out = self.init()
         saved = json.loads(pathlib.Path(out["saved"]).read_text())
-        self.assertEqual(saved, {"experiments": str(self.root), "experiment_layout": "simple"})
+        self.assertEqual(
+            saved,
+            {
+                "experiments": str(self.root),
+                "experiment_layout": "simple",
+                "style": "house",
+                "theme": "house",
+                "fonts": "web",
+            },
+        )
         self.assertNotIn("guidelines", saved)  # built in, so improvements reach existing users
         self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o600)
+        self.assertTrue(config.Settings().configured)
+
+    def test_choosing_the_defaults_counts_as_set_up(self):
+        self.assertFalse(config.Settings().configured)
+        self.run_doc("init")  # no choices: the defaults
         self.assertTrue(config.Settings().configured)
 
     def test_project_overrides_user_and_can_remove_a_kind(self):
