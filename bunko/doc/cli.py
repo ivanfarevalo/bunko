@@ -215,11 +215,11 @@ def build_parser() -> argparse.ArgumentParser:
     keeper.add_argument("--to", required=True, help="a folder in the project, such as docs/reports")
     keeper.add_argument("--project", help="the project (default: the one the file is in)")
 
-    writer = sub.add_parser(
-        "write",
-        help="write standard input to a file in a Bunko or experiments folder (for sandboxed agents)",
+    saver = sub.add_parser(
+        "save",
+        help="copy documents or folders made in a worktree's Bunko folder to the main checkout (what changed)",
     )
-    writer.add_argument("file")
+    saver.add_argument("paths", nargs="+", metavar="PATH")
 
     listing = sub.add_parser("list", help="the documents in an experiment or project")
     listing.add_argument(
@@ -596,8 +596,8 @@ def cmd_keep(args) -> None:
     emit(workspace.keep(os.path.abspath(os.path.expanduser(args.file)), args.to, args.project))
 
 
-def cmd_write(args) -> None:
-    emit(workspace.write(os.path.abspath(os.path.expanduser(args.file)), sys.stdin.buffer.read()))
+def cmd_save(args) -> None:
+    emit(workspace.save(args.paths))
 
 
 def cmd_render(args) -> None:
@@ -633,9 +633,15 @@ def cmd_check(args) -> None:
         fixed = checker.fix(args.file, themes.Theme(settings.data["theme"], settings))
     problems = checker.check(args.file)
     errors = sum(1 for problem in problems if problem["level"] == "error")
+    saved = None
+    if config.worktree_of(
+        args.file
+    ):  # written in a worktree: copy it to the main checkout, where the link is
+        saved = workspace.save([args.file])
     emit(
         {
             "file": os.path.abspath(args.file),
+            "saved": saved,
             "contents_rebuilt": fixed,
             "errors": errors,
             "warnings": len(problems) - errors,
@@ -701,7 +707,7 @@ COMMANDS = {
     "project": cmd_project,
     "where": cmd_where,
     "keep": cmd_keep,
-    "write": cmd_write,
+    "save": cmd_save,
     "follow": cmd_follow,
     "sample": cmd_sample,
 }

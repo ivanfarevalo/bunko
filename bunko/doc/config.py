@@ -52,22 +52,19 @@ def modernize(layer: dict) -> dict:
 FONTS = ("web", "system")
 
 
-def in_main_checkout(path: str) -> str:
-    """The same path in the repository's main checkout, when it's inside a linked worktree (an agent's, say).
-
-    A project's .bunko/ and bunko/ folders are git-ignored, so they exist only in the main checkout: a worktree
-    has none, and whatever is written into one disappears with it. Elsewhere, the path is returned as it is."""
-    path = os.path.abspath(os.path.expanduser(path))
-    folder = path
+def worktree_of(path: str) -> tuple[str, str] | None:
+    """(the worktree's top folder, the main checkout's) when path is inside a linked git worktree, such as an
+    agent's; None in a main checkout, a submodule, or outside git."""
+    folder = os.path.abspath(os.path.expanduser(path))
     while not os.path.exists(os.path.join(folder, ".git")):
         parent = os.path.dirname(folder)
         if parent == folder:
-            return path
+            return None
         folder = parent
     if not os.path.isfile(
         os.path.join(folder, ".git")
     ):  # a main checkout has a .git folder; a worktree, a file
-        return path
+        return None
     try:
         done = subprocess.run(
             ["git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -76,11 +73,30 @@ def in_main_checkout(path: str) -> str:
             timeout=5,
         )
     except (OSError, subprocess.SubprocessError):
-        return path
+        return None
     common = done.stdout.strip()
     if done.returncode != 0 or os.path.basename(common) != ".git":
-        return path  # a bare repository, or git too old to say: leave it
-    return os.path.join(os.path.dirname(common), os.path.relpath(path, folder))
+        return None  # a submodule, a bare repository, or git too old to say
+    return folder, os.path.dirname(common)
+
+
+def in_main_checkout(path: str) -> str:
+    """The same path in the repository's main checkout, when it's inside a linked worktree.
+
+    A project's .bunko/ and bunko/ folders are git-ignored, so they're kept in the main checkout, where the user
+    looks and where they outlive any worktree. Elsewhere, the path is returned as it is."""
+    path = os.path.abspath(os.path.expanduser(path))
+    pair = worktree_of(path)
+    return os.path.join(pair[1], os.path.relpath(path, pair[0])) if pair else path
+
+
+def in_worktree(path: str, pair: tuple[str, str]) -> str | None:
+    """A main-checkout path's copy in the worktree; None when it's not in the main checkout."""
+    tree, main = pair
+    relative = os.path.relpath(path, main)
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        return None
+    return os.path.normpath(os.path.join(tree, relative))
 
 
 class ConfigError(ValueError):

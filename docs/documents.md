@@ -148,11 +148,17 @@ folder, such as a winning experiment's `src/`), and nothing else is moved.
 
 **Worktrees.** An agent often works in a git worktree, its own checkout of
 the repo. Git-ignored folders exist only in the checkout that has them, so
-Bunko always uses the main checkout's `.bunko/` and `bunko/`: a document
-written from a worktree is where you look, and stays when the worktree is
-deleted. For an agent whose own file tools may only write inside its
-worktree, `bunko doc write FILE` writes standard input to a file in a Bunko
-folder or experiments folder (and nowhere else).
+the main checkout's `.bunko/` and `bunko/` are the real ones: settings are
+read there, and you read documents there, where they stay when the worktree
+is deleted. Agents limited to their worktree can't write there with their
+own file tools, though, so in a worktree `bunko doc new` gives the agent a
+copy of the document in the worktree's own `bunko/` (which also ignores
+itself) to write, and puts one in the main checkout for the link. `bunko doc
+save FILE` then copies that document, its data folder, and its builder to the
+main checkout: only what changed, nothing deleted, nothing else touched. A
+copy changed in the main checkout since is left alone and reported.
+`bunko doc check` saves too, and `save FOLDER` copies a folder, such as an
+experiment's `results/`.
 
 A document goes to the **closest experiment or project** above the folder the
 agent works in, found the way git finds a repo. Projects are optional: a
@@ -307,7 +313,7 @@ Every command prints JSON.
 | `bunko doc follow [FOLDER]` | Keep using the setup of the folder above this place (its experiments folder), without asking again. Saved in your own settings. |
 | `bunko doc project [FOLDER] [--home F] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder as a project (default: the top of this git repository, else this folder), with its documents in its git-ignored `bunko/` folder or in `--home` |
 | `bunko doc keep FILE --to FOLDER` | Copy a document (with its files) or a folder from the Bunko folder into the project, where git sees it |
-| `bunko doc write FILE` | Write standard input to a file in a Bunko folder or experiments folder, for agents whose own tools can't |
+| `bunko doc save PATH…` | From a worktree: copy documents (with their data folders and builders) or folders to the same place in the main checkout, only what changed |
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `experiments`, `experiment_layout`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |
 | `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts (`add --from L --no-files` leaves out L's starter files) |

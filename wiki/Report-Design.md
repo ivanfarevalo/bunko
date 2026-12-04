@@ -313,10 +313,16 @@ Decided with Ivan:
 - **After the first document**, the agent says where it went and that it's
   git-ignored, and invites changes: elsewhere, organized differently, or kept
   in the repo (`bunko doc keep`, a copy, only after asking).
-- **Worktrees:** every command maps a path in a linked worktree to the main
-  checkout (`git rev-parse --git-common-dir`). `bunko doc write` covers agents
-  whose file tools can't leave their worktree; whether any harness needs it is
-  still to be tested.
+- **Worktrees:** the main checkout's `.bunko/` and `bunko/` are the real ones
+  (found with `git rev-parse --git-common-dir`). Tested 2026-12-04: an agent
+  in a worktree (a session or a subagent) can read the main checkout, but its
+  Write and Edit tools refuse to write there, even through a link; only the
+  shell can. So the agent writes a copy in the worktree's own `bunko/`, and
+  `bunko doc save FILE` copies that one document with its data folder and
+  builder, only what changed, like a narrow rsync. Not the whole folder: the
+  main one holds other sessions' work. A destination changed meanwhile is
+  left alone and reported. An earlier `bunko doc write` (content on standard
+  input) was dropped: it made agents rewrite whole files through the shell.
 - **Existing setups are left alone**: projects using the `project` layout keep
   writing inside the repo, and folder-wide experiments folders keep working.
 - The look question can't be skipped: `bunko doc init` needs `--defaults` or

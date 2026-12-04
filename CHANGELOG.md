@@ -16,11 +16,13 @@ Each project's documents in its own git-ignored Bunko folder.
 - **Keeping a document in the repo** is a choice: `bunko doc keep FILE --to
   FOLDER` copies it, with its files, or a whole folder such as an experiment's
   `src/`, into the project.
-- **Worktrees.** Bunko uses the repository's main checkout, whichever
-  worktree a session runs in, so documents written by an agent in its own
-  worktree are where you look and outlive the worktree. `bunko doc write FILE`
-  writes standard input into a Bunko or experiments folder, for agents whose
-  file tools are limited to their worktree.
+- **Worktrees.** The main checkout's Bunko folder is the real one, whichever
+  worktree a session runs in, so documents end up where you look and outlive
+  the worktree. Agents whose file tools are limited to their worktree write
+  a copy in the worktree's own (git-ignored) `bunko/`, and `bunko doc save
+  FILE` copies just that document, its data folder, and its builder to the
+  main checkout, only what changed; `bunko doc check` saves too. A copy
+  changed in the main checkout meanwhile is never overwritten.
 - **The look is always asked.** `bunko doc init` refuses to run without
   `--defaults` or `--style`, and `/bunko` asks again rather than assume
   defaults, even in background sessions.

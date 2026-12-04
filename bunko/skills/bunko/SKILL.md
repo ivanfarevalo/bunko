@@ -142,10 +142,9 @@ subfolder, or work across several. Not every project is a git repository:
 when there's none, decide the project's top folder from what's there (the
 folder that holds the work's files and its README, docs, or notes), and pass
 it explicitly to the commands below. If it's unclear which project the
-document is about, or where its top is, ask. A session working in a git
-worktree (an agent's checkout) needs nothing special: Bunko's commands always
-use the repository's main checkout, where the user looks, and where documents
-survive the worktree being deleted. Then run:
+document is about, or where its top is, ask. In a git worktree (an agent's
+own checkout), Bunko's commands read the main checkout's settings, and the
+user reads documents there; see "In a worktree" below. Then run:
 
     bunko doc where FOLDER
 
@@ -224,10 +223,18 @@ The layout is a starting point. Add the files and folders the work needs. Save
 plans as `PLAN.md` and working notes in `notes/` inside the experiment or
 the project's Bunko folder, so the user can read them too.
 
-If your own file tools refuse to write into the Bunko folder (an agent
-limited to its worktree, say), write through Bunko instead:
-`bunko doc write FILE < content` (or with a heredoc) writes standard input to a file in a
-Bunko folder or experiments folder, and nowhere else. If the user reorganizes one and likes it,
+**In a worktree**, `document` (and `data`, `builder`) are the worktree's own
+copy, which your file tools can edit; `main_copy` is the one in the main
+checkout, which the link shows. Write and edit the worktree's copy, then copy
+it over with `bunko doc save FILE`: it copies just that document, its data
+folder, and its builder, only what changed, and nothing else. `bunko doc
+check` (step 5) does it too. Save after each round of edits, so the user's
+page keeps up. For an experiment's other work (`src/`, `results/`), save
+those folders the same way: `bunko doc save FOLDER…`. If `save` reports
+`conflicts`, the main checkout's copy changed since yours was made: tell the
+user, and don't overwrite it.
+
+If the user reorganizes one and likes it,
 offer to save that as a named layout:
 `bunko doc layout add NAME --from CURRENT …`.
 
