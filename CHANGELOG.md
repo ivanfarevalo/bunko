@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Setting up where the work is.** `/bunko` asks for personal settings
+  (style, theme) once, and sets up each place when it's first used: it finds
+  the project the session's work is about, not just the folder it started
+  in, reads the repo (its top level, README, docs, existing notes, reports,
+  and experiments folders), and proposes a layout that fits, saved in that
+  place so no session asks again. `bunko doc where FOLDER` says whether a
+  place is set up and what's there. An experiments folder set in a folder
+  above covers everything under it; one set only in your own settings
+  covers just itself.
+- `bunko doc project` marks the top of the git repository by default, not
+  the folder you're in.
+
 ## 0.6.0
 
 One server, many folders.

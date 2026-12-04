@@ -16,7 +16,7 @@ import subprocess
 from html import escape, unescape
 
 from .. import registry
-from .config import ConfigError, Settings
+from .config import PROJECT_DIR, ConfigError, Settings
 from .themes import THEME_BLOCK, UNMARKED_BLOCK, Theme, slugify
 
 META = re.compile(r'<meta\s+name="bunko:(\w+)"\s+content="([^"]*)"', re.I)
@@ -112,6 +112,72 @@ def match(settings: Settings, name: str) -> str | None:
             if os.path.isdir(path):
                 return path
     return None
+
+
+PLACES = (
+    "docs",
+    "doc",
+    "wiki",
+    "notes",
+    "reports",
+    "report",
+    "experiments",
+    "results",
+    "specs",
+    "papers",
+)
+GUIDES = ("README.md", "README.rst", "README", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md")
+
+
+def git_root(path: str) -> str | None:
+    """The top folder of the git repository holding path, if any."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", path, "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    top = done.stdout.strip()
+    return top if done.returncode == 0 and top else None
+
+
+def where(folder: str) -> dict:
+    """What Bunko knows about a place, for deciding whether it needs setting up.
+
+    covered: documents for work here already have a home, so there's nothing to ask:
+    - "project" or "experiment": the folder is inside one;
+    - "workspace": a folder scope above it sets an experiments folder, as a folder of many repos can.
+    An experiments folder set only in the user's own settings covers what's inside it, not every repo.
+    """
+    folder = os.path.abspath(os.path.expanduser(folder))
+    settings = Settings(folder)
+    found = current(folder)
+    how = found[1] if found else None
+    source = settings.sources.get("experiments", "")
+    if (
+        how is None
+        and settings.experiments
+        and os.path.basename(os.path.dirname(source)) == PROJECT_DIR
+    ):
+        how = "workspace"
+    repo = git_root(folder)
+    base = repo or folder
+    return {
+        "folder": folder,
+        "covered": how is not None,
+        "how": how,
+        "at": found[0] if found else None,
+        "experiments": settings.experiments,
+        "repo": repo,
+        "suggested_project": base,
+        "existing": [name for name in PLACES if os.path.isdir(os.path.join(base, name))],
+        "guides": [name for name in GUIDES if os.path.isfile(os.path.join(base, name))],
+        "personal_settings": bool(settings.user),
+        "scopes": [path for path, _ in settings.scopes],
+    }
 
 
 def at(path: str, what: str) -> Settings:

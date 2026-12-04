@@ -373,6 +373,44 @@ class ProjectsAndExperiments(Case):
         again, _, _ = self.run_doc("new", "explainer", "Gate", "--experiment", "gate tuning")
         self.assertEqual(again["folder"], made["folder"])  # found again by name
 
+    def test_where_says_whether_a_place_is_set_up_and_what_is_there(self):
+        import subprocess
+
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "docs").mkdir()
+        (self.repo / "README.md").write_text("# App")
+        fresh, _, _ = self.run_doc("where", str(self.repo / "src" / "deep"))
+        self.assertFalse(fresh["covered"])
+        self.assertEqual(fresh["repo"], str(self.repo))
+        self.assertEqual(fresh["suggested_project"], str(self.repo))
+        self.assertEqual((fresh["existing"], fresh["guides"]), (["docs"], ["README.md"]))
+        os.chdir(self.repo / "src" / "deep")  # a session started deep inside
+        marked, _, _ = self.run_doc("project")
+        self.assertEqual(
+            marked["project"], str(self.repo)
+        )  # the repo's top, not the working folder
+        now, _, _ = self.run_doc("where", str(self.repo / "src"))
+        self.assertEqual((now["covered"], now["how"], now["at"]), (True, "project", str(self.repo)))
+
+    def test_an_experiments_folder_covers_a_workspace_only_where_it_is_set(self):
+        team = self.dir / "team"
+        (team / "tool").mkdir(parents=True)
+        (team / "experiments" / "20261201_gate").mkdir(parents=True)
+        mine = self.dir / "elsewhere" / "repo"
+        mine.mkdir(parents=True)
+        self.run_doc("config", "set", "experiments", str(self.dir / "personal"), "--scope", "user")
+        self.assertFalse(
+            self.run_doc("where", str(mine))[0]["covered"]
+        )  # a user default isn't a home for every repo
+        self.run_doc("config", "set", "experiments", "experiments", "--scope", str(team))
+        tool = self.run_doc("where", str(team / "tool"))[0]
+        self.assertEqual((tool["covered"], tool["how"]), (True, "workspace"))
+        inside = self.run_doc("where", str(team / "experiments" / "20261201_gate"))[0]
+        self.assertEqual(
+            (inside["how"], inside["at"]),
+            ("experiment", str(team / "experiments" / "20261201_gate")),
+        )
+
     def test_older_settings_and_names_keep_working(self):
         old = self.dir / "config" / "bunko" / "doc.json"
         old.parent.mkdir(parents=True)

@@ -178,15 +178,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--in", dest="folder", metavar="FOLDER", help="a project or experiment folder, by path"
     )
 
+    place = sub.add_parser(
+        "where",
+        help="whether a place already has a home for documents, and what's there, to set it up",
+    )
+    place.add_argument(
+        "folder", nargs="?", default=".", help="the folder the work is in (default: this one)"
+    )
+
     listing = sub.add_parser("list", help="the documents in an experiment or project")
     listing.add_argument(
         "where", nargs="?", help="experiment name, or a folder; default: the one you're in"
     )
 
     project = sub.add_parser(
-        "project", help="mark a folder (default: this one) as a project, such as a repo"
+        "project",
+        help="mark a folder as a project (default: the top of this git repository, else this folder)",
     )
-    project.add_argument("path", nargs="?", default=".")
+    project.add_argument("path", nargs="?")
     project.add_argument("--layout", help="its layout (default: the configured one, project)")
     project.add_argument(
         "--experiments",
@@ -462,8 +471,13 @@ def cmd_list(args) -> None:
     emit({"in": what, "folder": path, "documents": workspace.documents(settings, path)})
 
 
+def cmd_where(args) -> None:
+    emit(workspace.where(args.folder))
+
+
 def cmd_project(args) -> None:
-    folder = os.path.abspath(os.path.expanduser(args.path))
+    given = args.path or workspace.git_root(os.getcwd()) or "."
+    folder = os.path.abspath(os.path.expanduser(given))
     if not os.path.isdir(folder):
         raise ConfigError(f"No folder {folder}")
     values = {"project": True}
@@ -574,5 +588,6 @@ COMMANDS = {
     "check": cmd_check,
     "restyle": cmd_restyle,
     "project": cmd_project,
+    "where": cmd_where,
     "sample": cmd_sample,
 }

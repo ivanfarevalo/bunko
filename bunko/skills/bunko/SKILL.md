@@ -39,22 +39,20 @@ In everything you tell the user, say "document kind", not just "kind".
 
 Run `bunko doc config show`.
 
+Settings come in two parts, asked at different times:
+
+- **Personal**, asked once ever and saved for the user everywhere (`--scope
+  user`): the style (colors and fonts), the theme, `fonts`, and general
+  guidelines. These follow the person, whatever they work on.
+- **The place's own**, asked once per place and saved in that place's
+  `.bunko/`: where documents go, the layout, the experiments folder, and any
+  document kinds or guidelines that belong to that work. See step 3.
+
 - If `configured` is false, this is the first run. Show the overview, then
-  ask the quick choices in one question:
-  - **Where documents go.** Mostly the work happens in **projects** (a repo:
-    documents go in it, by its layout) or in **experiments** (dated folders in
-    an experiments folder, each with its own documents). Ask which fits: set
-    up the current repo as a project (`bunko doc project`, with `--layout`),
-    or choose an experiments folder (`init --experiments FOLDER`), or both
-    (`bunko doc project --experiments experiments`, for a repo with its own).
-  - The layout (`bunko doc layout list`), and the style (house, unless they
-    want their own colors and fonts).
-  If `bunko servers` lists a running server, prefer folders inside the
-  folder it serves, so documents get a link. Use the path the server sees: if
-  it reaches the folder through a symlink, propose the symlinked path, and
-  check that `bunko link FOLDER` prints a URL. Then save with
-  `bunko doc init --experiments … --experiment-layout … --style …` and/or
-  `bunko doc project …`.
+  ask only the personal choices, in one short question: the style (house,
+  unless they want their own: they can describe it or point you at an
+  example) and anything else they care to set. Save with
+  `bunko doc init --style …`. The place is set up in step 3, where the work is.
 - After that setup, offer a first look: a short explainer of the folder
   they're in (a real document about their own work), or a reference page of
   every building block (`bunko doc sample`, which prints its link). If
@@ -125,12 +123,46 @@ Three words, used the same way with the user:
 - an **experiment** is a dated folder in an experiments folder, with its own
   documents.
 
-A document belongs to the closest experiment or project above the working
-folder, found the way git finds a repo; `bunko doc new` does this itself. When
-the working folder is in neither (a repo that isn't a project, say), decide
-with the user: the matching experiment (`bunko doc list NAME` finds one by
-name), a new experiment, or setting this repo up as a project
-(`bunko doc project`). Then run:
+**Find the place the work is about.** It's where the files this session is
+working on live (their repository's top folder), not necessarily the folder
+the session started in: sessions often start above a repo, or in a
+subfolder, or work across several. If it's unclear which project the document
+is about, ask. Then run:
+
+    bunko doc where FOLDER
+
+- `covered: true`: the place already has a home for documents. `how` says
+  which: inside a project or an experiment (write there), or `workspace`: a
+  folder above sets an experiments folder for everything under it, as a
+  folder of many repos does (the document goes in the matching experiment,
+  `bunko doc list NAME`, or a new one). Don't ask anything; go on.
+- `covered: false`: **a place not set up yet**, such as a new repo, or one
+  outside where the user has worked before. Ask once, and save the answer in
+  that place, so no session asks again:
+  1. Look first. Read the repo's top level, its `guides` (README,
+     CONTRIBUTING, CLAUDE.md, AGENTS.md), its docs or wiki, and the folders
+     `bunko doc where` lists as `existing` (`docs`, `notes`, `reports`,
+     `experiments`, …), and think about what this session is doing.
+  2. Propose a layout that fits what's there, in a few lines: where documents
+     go (say `reports/`, not `docs/` when `docs/` is the code's own
+     documentation), where notes go, whether it has experiments and where.
+     A brand-new or nearly empty repo can take a built-in layout as it is
+     (`bunko doc layout list`). If an experiments folder outside the repo is
+     where this work belongs, say so instead.
+  3. On a yes, save it in the place: `bunko doc project REPO --layout NAME`
+     (add `--experiments FOLDER --experiment-layout experiment` for a repo
+     with its own experiments). When it needs its own arrangement, make a
+     layout for it first, saved in the same place:
+     `bunko doc layout add NAME --from project --place "*=reports" … --scope REPO`.
+     For work that belongs in an experiments folder shared by many repos,
+     save `experiments` in the folder above them instead
+     (`bunko doc config set experiments FOLDER --scope PARENT`).
+  Prefer places inside a folder a running server serves (`bunko servers`),
+  using the path the server sees (a symlinked path, if that's how it's
+  reached), so documents get a link; otherwise offer to serve it, as `link`
+  below says.
+
+Then run:
 
     bunko doc new KIND "Title" [--experiment NAME | --in FOLDER]
 

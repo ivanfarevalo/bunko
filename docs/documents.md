@@ -139,8 +139,19 @@ Working in `app/src/` puts documents in `app/reports/`; working in the
 experiment puts them in its `report/`. Outside both, `/bunko` asks: an
 existing experiment, a new one, or setting the repo up as a project.
 
+**Setting up a place happens where the work is.** The first `/bunko` ever asks
+only for personal things (your style). Each new place, such as a repo nothing
+has been written for yet, gets set up the first time a document is written for
+it: the agent reads the repo and proposes where documents, notes, and
+experiments should go, then saves that in the repo's `.bunko/`, so no later
+session asks again. `bunko doc where FOLDER` shows whether a place is set up:
+inside a project or an experiment, or under a folder whose settings name an
+experiments folder for everything in it (a folder of many repos). An
+experiments folder in your own settings only covers itself.
+
 ```bash
-bunko doc project                                  # mark this folder as a project
+bunko doc where ~/work/app                         # set up yet? and what's there to go on
+bunko doc project                                  # mark this git repository (its top folder) as a project
 bunko doc project ~/work/app --experiments experiments
 bunko doc config set experiments ~/work/experiments --scope ~/work   # a workspace's experiments folder
 ```
@@ -265,7 +276,8 @@ Every command prints JSON.
 | Command | Does |
 |---|---|
 | `bunko doc init [--experiments F] [--experiment-layout L] [--layout L] [--style S] [--theme T] [--fonts F]` | First-time setup |
-| `bunko doc project [FOLDER] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder (default: this one) as a project |
+| `bunko doc where [FOLDER]` | Whether a place has a home for documents yet, and what's there (its git repository, existing `docs`/`notes`/`reports`/`experiments` folders, README) |
+| `bunko doc project [FOLDER] [--layout L] [--experiments F] [--experiment-layout L]` | Mark a folder as a project (default: the top of this git repository, else this folder) |
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `experiments`, `experiment_layout`, `layout`, `theme`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |
 | `bunko doc layout list\|add\|edit\|remove\|use` | Manage layouts |
