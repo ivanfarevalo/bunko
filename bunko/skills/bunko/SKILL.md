@@ -30,6 +30,8 @@ set (`bunko doc config show`):
 >   website, or an image, and I'll make a style from it;
 > - **theme**: the page's structure (side contents, or one column);
 > - **document kinds**: report, status update, explainer, or your own;
+> - **where documents are saved**: a git-ignored `bunko/` folder in each
+>   project (the default), a folder outside it, or a few kept in the repo;
 > - **layout**: folders, and where each kind goes;
 > - **scope**: whether a change is for this project or everywhere you work.
 
@@ -45,17 +47,22 @@ Settings come in two parts, asked at different times:
   user`): the style (colors and fonts), the theme, `fonts`, and general
   guidelines. These follow the person, whatever they work on.
 - **The place's own**, asked once per place and saved in that place's
-  `.bunko/`: where documents go, the layout, the experiments folder, and any
-  document kinds or guidelines that belong to that work. See step 3.
+  `.bunko/` (which git ignores): where documents go, the layout, the
+  experiments folder, and any document kinds or guidelines that belong to that
+  work. See step 3.
 
 - If `configured` is false, this is the first run. Show the overview, then
   ask one short question: **use the defaults, or personalize?** Default:
   the defaults (the house style and theme, web fonts), so people who just want
   to get going answer once and go. If they choose the defaults, save with
-  `bunko doc init`. If they want their own, ask what they'd like (they can
+  `bunko doc init --defaults`. If they want their own, ask what they'd like (they can
   describe it, or point you at an example: a PDF, a website, an image), make
   the style as in "Look" below, and save with `bunko doc init --style NAME …`.
   The place is set up in step 3, where the work is.
+- **Never skip or assume these answers**, even in a background or autonomous
+  session, or when the first message already asks for a document. If the
+  question goes unanswered or is declined, ask again in plain text and wait;
+  `bunko doc init` refuses to save without `--defaults` or `--style`.
 - After that setup, offer a first look: a short explainer of the folder
   they're in (a real document about their own work), or a reference page of
   every building block (`bunko doc sample`, which prints its link). If
@@ -121,10 +128,12 @@ then add it with `bunko doc kind add …`.
 
 Three words, used the same way with the user:
 - a **workspace** is a folder Bunko serves;
-- a **project** is a folder marked as one, usually a repo: its documents go in
-  it, by its layout;
+- a **project** is a folder marked as one, usually a repo. Its documents go
+  in its **Bunko folder**: `bunko/` at its top, which git ignores (it holds
+  its own `.gitignore`), or a folder outside the project. Bunko never writes
+  into the repo's own folders unless the user asks;
 - an **experiment** is a dated folder in an experiments folder, with its own
-  documents.
+  code, runs, and documents.
 
 **Find the place the work is about.** It's where the files this session is
 working on live (their repository's top folder), not necessarily the folder
@@ -133,7 +142,9 @@ subfolder, or work across several. Not every project is a git repository:
 when there's none, decide the project's top folder from what's there (the
 folder that holds the work's files and its README, docs, or notes), and pass
 it explicitly to the commands below. If it's unclear which project the
-document is about, or where its top is, ask. Then run:
+document is about, or where its top is, ask. In a git worktree (an agent's
+own checkout), Bunko's commands read the main checkout's settings, and the
+user reads documents there; see "In a worktree" below. Then run:
 
     bunko doc where FOLDER
 
@@ -143,39 +154,39 @@ document is about, or where its top is, ask. Then run:
   experiments folder holds the work (the document goes in the matching
   experiment, `bunko doc list NAME`, or a new one). Don't ask anything; go on.
 - `covered: false` and `how: workspace`: a folder above (`above`) is set up,
-  but this place (a repo inside it, say) hasn't been decided. It may want the
-  same or its own, so ask one short question: "Keep using the setup from
-  ABOVE (documents in its experiments folder), or set up PROJECT on its
-  own?" Default: keep. On keep, run `bunko doc follow PROJECT` (saved in the
-  user's own settings, so nothing is written into the repo) and go on. On
-  its own, set it up as below.
-- `covered: false` otherwise: **a place not set up yet**, such as a new
-  repo, or one outside where the user has worked before. Ask once, in one short question,
-  and save the answer in that place, so no session asks again: "This is a
-  new place, PROJECT. I suggest: documents in …, notes in …, experiments in …
-  Use this, or set it up differently?" Default: the suggestion. To make it:
-  1. Look first. Read the repo's top level, its `guides` (README,
-     CONTRIBUTING, CLAUDE.md, AGENTS.md), its docs or wiki, and the folders
-     `bunko doc where` lists as `existing` (`docs`, `notes`, `reports`,
-     `experiments`, …), and think about what this session is doing.
-  2. Propose a layout that fits what's there, in a few lines: where documents
-     go (say `reports/`, not `docs/` when `docs/` is the code's own
-     documentation), where notes go, whether it has experiments and where.
-     A brand-new or nearly empty repo can take a built-in layout as it is
-     (`bunko doc layout list`). If an experiments folder outside the repo is
-     where this work belongs, say so instead.
-  3. On a yes, save it in the place: `bunko doc project REPO --layout NAME`
-     (add `--experiments FOLDER --experiment-layout experiment` for a repo
-     with its own experiments). When it needs its own arrangement, make a
-     layout for it first, saved in the same place:
-     `bunko doc layout add NAME --from project --place "*=reports" … --scope REPO`.
-     For work that belongs in an experiments folder shared by many repos,
-     save `experiments` in the folder above them instead
-     (`bunko doc config set experiments FOLDER --scope PARENT`).
-  Prefer places inside a folder a running server serves (`bunko servers`),
-  using the path the server sees (a symlinked path, if that's how it's
-  reached), so documents get a link; otherwise offer to serve it, as `link`
-  below says.
+  but this place (a repo inside it, say) hasn't been decided. Ask one short
+  question: "Keep using the setup from ABOVE (documents in its experiments
+  folder), or give PROJECT its own Bunko folder?" Default: keep. On keep, run
+  `bunko doc follow PROJECT` (saved in the user's own settings, so nothing is
+  written into the repo) and go on. On its own, set it up as below.
+- `covered: false` otherwise: **a project not set up yet**. Ask once, in one
+  short question: "Save PROJECT's documents in a `bunko/` folder in it, which
+  git ignores, or in a folder outside it?" Default: in it. Name an existing
+  outside folder if there's an obvious one (an experiments or notes folder
+  the user already keeps). Then save it:
+  - in it: `bunko doc project PROJECT`;
+  - outside: `bunko doc project PROJECT --home FOLDER`.
+  Both write only `PROJECT/.bunko/` (settings, which git ignores) and the
+  Bunko folder. Inside it, Bunko owns the arrangement (`docs/`, `notes/`,
+  `experiments/<date>_<slug>/`), so there's nothing to fit around the repo's
+  own folders.
+  Prefer a home inside a folder a running server serves (`bunko servers`),
+  using the path the server sees, so documents get a link; otherwise offer
+  to serve it, as `link` below says.
+
+**After the first document in a new project**, tell the user once, in a
+sentence or two: everything is saved in the Bunko folder (name it), which git
+ignores, so none of it goes into the repo. If they want documents saved
+somewhere else, organized differently, or some kept in the repo itself, they
+can just say so. Then act on what they say:
+- keep one in the repo: `bunko doc keep FILE --to FOLDER` copies it (with its
+  `data` files, or a whole folder such as an experiment's `src/`) into the
+  project, where git sees it. Ask before writing into the repo;
+- save a document kind somewhere else from now on, or change the
+  arrangement: a layout saved in the project
+  (`bunko doc layout add NAME --from bunko --place "write-up=notes" … --scope PROJECT`,
+  then `bunko doc config set layout NAME --scope PROJECT`);
+- move the whole Bunko folder: `bunko doc project PROJECT --home FOLDER`.
 
 Then run:
 
@@ -197,7 +208,8 @@ overwrites one. Read its output:
   read it first. Don't create a second one.
 - `guidelines` (general, then the layout's, then the kind's) and `audience`:
   follow them. They're defaults the user chose, not rigid rules.
-- `in` and `folder`: the experiment or project it went to.
+- `in` and `folder`: the experiment or project it went to; `home`, a
+  project's Bunko folder, where the document is.
 - `files_created`: a new experiment's starter files, such as `README.md`. Fill
   them in.
 - `data`: the folder for this document's images, video, data files, and PDFs.
@@ -209,7 +221,20 @@ overwrites one. Read its output:
 
 The layout is a starting point. Add the files and folders the work needs. Save
 plans as `PLAN.md` and working notes in `notes/` inside the experiment or
-project, so the user can read them too. If the user reorganizes one and likes it,
+the project's Bunko folder, so the user can read them too.
+
+**In a worktree**, `document` (and `data`, `builder`) are the worktree's own
+copy, which your file tools can edit; `main_copy` is the one in the main
+checkout, which the link shows. Write and edit the worktree's copy, then copy
+it over with `bunko doc save FILE`: it copies just that document, its data
+folder, and its builder, only what changed, and nothing else. `bunko doc
+check` (step 5) does it too. Save after each round of edits, so the user's
+page keeps up. For an experiment's other work (`src/`, `results/`), save
+those folders the same way: `bunko doc save FOLDER…`. If `save` reports
+`conflicts`, the main checkout's copy changed since yours was made: tell the
+user, and don't overwrite it.
+
+If the user reorganizes one and likes it,
 offer to save that as a named layout:
 `bunko doc layout add NAME --from CURRENT …`.
 

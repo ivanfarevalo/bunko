@@ -64,7 +64,12 @@ def build_parser() -> argparse.ArgumentParser:
         dest="experiment_layout",
         help="layout for new experiments (default experiment)",
     )
-    init.add_argument("--layout", help="layout for projects (default project)")
+    init.add_argument("--layout", help="layout for projects (default bunko)")
+    init.add_argument(
+        "--defaults",
+        action="store_true",
+        help="use the default look: the house style and theme, web fonts",
+    )
     init.add_argument("--theme", help="theme for documents (default house)")
     init.add_argument("--style", help="style: colors and fonts (default house)")
     init.add_argument(
@@ -111,6 +116,12 @@ def build_parser() -> argparse.ArgumentParser:
     layout.add_argument("action", choices=["list", "add", "edit", "remove", "use"])
     layout.add_argument("name", nargs="?")
     layout.add_argument("--from", dest="origin", help="start a new layout as a copy of this one")
+    layout.add_argument(
+        "--no-files",
+        dest="no_files",
+        action="store_true",
+        help="leave out the starter files (such as README.md) the --from layout makes",
+    )
     layout.add_argument(
         "--experiments",
         dest="for_experiments",
@@ -196,6 +207,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="the place (default: the top of this git repository, else this folder)",
     )
 
+    keeper = sub.add_parser(
+        "keep",
+        help="copy a document (with its files) or a folder from Bunko's folder into the repository",
+    )
+    keeper.add_argument("file")
+    keeper.add_argument("--to", required=True, help="a folder in the project, such as docs/reports")
+    keeper.add_argument("--project", help="the project (default: the one the file is in)")
+
+    saver = sub.add_parser(
+        "save",
+        help="copy documents or folders made in a worktree's Bunko folder to the main checkout (what changed)",
+    )
+    saver.add_argument("paths", nargs="+", metavar="PATH")
+
     listing = sub.add_parser("list", help="the documents in an experiment or project")
     listing.add_argument(
         "where", nargs="?", help="experiment name, or a folder; default: the one you're in"
@@ -206,7 +231,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="mark a folder as a project (default: the top of this git repository, else this folder)",
     )
     project.add_argument("path", nargs="?")
-    project.add_argument("--layout", help="its layout (default: the configured one, project)")
+    project.add_argument(
+        "--home",
+        default="bunko",
+        help="where its documents go: a folder in it (default bunko, git-ignored) or a path outside it",
+    )
+    project.add_argument("--layout", help="how its Bunko folder is arranged (default bunko)")
     project.add_argument(
         "--experiments",
         metavar="FOLDER",
@@ -263,6 +293,10 @@ def cmd_init(args) -> None:
         for key in config.SCALARS
         if getattr(args, key, None) is not None
     }
+    if not values and not args.defaults:
+        raise ConfigError(
+            "Choose the look first: --defaults, or --style NAME (and --theme, --fonts). Ask the user which."
+        )
     _validate(values, args.scope)
 
     def change(data):
@@ -415,7 +449,23 @@ def cmd_layout(args) -> None:
         )
     entry.setdefault("subdirs", [])
     entry.setdefault("places", {})
-    emit({"saved": _save("layouts", args.name, entry, args.scope), "layout": {args.name: entry}})
+    warning = None
+    if args.no_files:
+        entry["files"] = {}
+    elif (
+        args.origin
+        and entry.get("files")
+        and (args.place or args.builders or args.data or args.subdirs)
+    ):
+        # The copied starter files (a README listing the folders) still describe the old arrangement.
+        warning = (
+            f"Starter files copied from {args.origin} ({', '.join(entry['files'])}) may name the old folders; "
+            "check them, or leave them out with --no-files."
+        )
+    out = {"saved": _save("layouts", args.name, entry, args.scope), "layout": {args.name: entry}}
+    if warning:
+        out["warning"] = warning
+    emit(out)
 
 
 def cmd_theme(args) -> None:
@@ -514,16 +564,40 @@ def cmd_follow(args) -> None:
 
 def cmd_project(args) -> None:
     given = args.path or workspace.git_root(os.getcwd()) or "."
-    folder = os.path.abspath(os.path.expanduser(given))
+    folder = config.in_main_checkout(os.path.abspath(os.path.expanduser(given)))
     if not os.path.isdir(folder):
         raise ConfigError(f"No folder {folder}")
-    values = {"project": True}
+    home = args.home
+    values = {"project": True, "home": home}
     for key in ("layout", "experiments", "experiment_layout"):
         if getattr(args, key):
             values[key] = getattr(args, key)
+    if not args.experiments:  # its experiments live in its Bunko folder too
+        values["experiments"] = os.path.join(home, "experiments")
+        values.setdefault("experiment_layout", "experiment")
     _validate(values, folder)
     path = config.update(lambda data: data.update(values), folder)
-    emit({"saved": path, "project": folder, **{k: v for k, v in values.items() if k != "project"}})
+    home_path = os.path.normpath(home if os.path.isabs(home) else os.path.join(folder, home))
+    if not os.path.isabs(os.path.expanduser(home)):
+        workspace.ignore_itself(home_path)  # a folder in the repo: git never sees it
+    created = workspace.create(workspace.at(folder, "project"), home_path)
+    emit(
+        {
+            "saved": path,
+            "project": folder,
+            "home": home_path,
+            "files_created": created,
+            **{k: v for k, v in values.items() if k not in ("project", "home")},
+        }
+    )
+
+
+def cmd_keep(args) -> None:
+    emit(workspace.keep(os.path.abspath(os.path.expanduser(args.file)), args.to, args.project))
+
+
+def cmd_save(args) -> None:
+    emit(workspace.save(args.paths))
 
 
 def cmd_render(args) -> None:
@@ -559,9 +633,15 @@ def cmd_check(args) -> None:
         fixed = checker.fix(args.file, themes.Theme(settings.data["theme"], settings))
     problems = checker.check(args.file)
     errors = sum(1 for problem in problems if problem["level"] == "error")
+    saved = None
+    if config.worktree_of(
+        args.file
+    ):  # written in a worktree: copy it to the main checkout, where the link is
+        saved = workspace.save([args.file])
     emit(
         {
             "file": os.path.abspath(args.file),
+            "saved": saved,
             "contents_rebuilt": fixed,
             "errors": errors,
             "warnings": len(problems) - errors,
@@ -626,6 +706,8 @@ COMMANDS = {
     "restyle": cmd_restyle,
     "project": cmd_project,
     "where": cmd_where,
+    "keep": cmd_keep,
+    "save": cmd_save,
     "follow": cmd_follow,
     "sample": cmd_sample,
 }

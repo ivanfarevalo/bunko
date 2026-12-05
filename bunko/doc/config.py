@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import subprocess
 
 from ..storage import config_dir, write_private
 from . import defaults
@@ -21,7 +22,8 @@ PROJECT_DIR = ".bunko"
 DEFAULTS = {
     "experiments": None,  # the experiments folder: where new experiments go
     "experiment_layout": "experiment",
-    "layout": "project",  # the layout of projects
+    "home": None,  # a project's documents folder, relative to it (bunko) or anywhere; none: the project itself
+    "layout": "bunko",  # the layout of projects: their Bunko folder's arrangement
     "theme": "house",
     "style": "house",
     "fonts": "web",
@@ -48,6 +50,53 @@ def modernize(layer: dict) -> dict:
 
 
 FONTS = ("web", "system")
+
+
+def worktree_of(path: str) -> tuple[str, str] | None:
+    """(the worktree's top folder, the main checkout's) when path is inside a linked git worktree, such as an
+    agent's; None in a main checkout, a submodule, or outside git."""
+    folder = os.path.abspath(os.path.expanduser(path))
+    while not os.path.exists(os.path.join(folder, ".git")):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+    if not os.path.isfile(
+        os.path.join(folder, ".git")
+    ):  # a main checkout has a .git folder; a worktree, a file
+        return None
+    try:
+        done = subprocess.run(
+            ["git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    common = done.stdout.strip()
+    if done.returncode != 0 or os.path.basename(common) != ".git":
+        return None  # a submodule, a bare repository, or git too old to say
+    return folder, os.path.dirname(common)
+
+
+def in_main_checkout(path: str) -> str:
+    """The same path in the repository's main checkout, when it's inside a linked worktree.
+
+    A project's .bunko/ and bunko/ folders are git-ignored, so they're kept in the main checkout, where the user
+    looks and where they outlive any worktree. Elsewhere, the path is returned as it is."""
+    path = os.path.abspath(os.path.expanduser(path))
+    pair = worktree_of(path)
+    return os.path.join(pair[1], os.path.relpath(path, pair[0])) if pair else path
+
+
+def in_worktree(path: str, pair: tuple[str, str]) -> str | None:
+    """A main-checkout path's copy in the worktree; None when it's not in the main checkout."""
+    tree, main = pair
+    relative = os.path.relpath(path, main)
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        return None
+    return os.path.normpath(os.path.join(tree, relative))
 
 
 class ConfigError(ValueError):
@@ -191,7 +240,8 @@ class Settings:
     def __init__(self, start: str | None = None):
         self.user_file = user_path()
         self.user = modernize(read(self.user_file))
-        start = through_root(start or os.getcwd(), self._roots(start))
+        start = in_main_checkout(start or os.getcwd())
+        start = through_root(start, self._roots(start))
         self.start = start
         self.folders = scope_dirs(start)  # outermost first
         self.scopes = [(path, modernize(read(path))) for path in scope_files(start)]
@@ -235,21 +285,32 @@ class Settings:
                 return os.path.dirname(os.path.dirname(path))
         return None
 
-    @property
-    def experiments(self) -> str | None:
-        """The experiments folder, absolute; a relative one is relative to the folder of the scope that set it."""
-        root = self.data.get("experiments")
-        if not root:
+    def folder_setting(self, key: str) -> str | None:
+        """A setting that names a folder, absolute; a relative one is relative to the folder of the scope that set
+        it, or to home when it comes from the user's own settings."""
+        value = self.data.get(key)
+        if not value:
             return None
-        root = os.path.expanduser(root)
-        if os.path.isabs(root):
-            return os.path.normpath(root)
-        source = self.sources.get("experiments", "")
+        value = os.path.expanduser(value)
+        if os.path.isabs(value):
+            return os.path.normpath(value)
+        source = self.sources.get(key, "")
         if os.path.basename(os.path.dirname(source)) == PROJECT_DIR:
             base = os.path.dirname(os.path.dirname(source))
         else:
             base = os.path.expanduser("~")
-        return os.path.normpath(os.path.join(base, root))
+        return os.path.normpath(os.path.join(base, value))
+
+    @property
+    def experiments(self) -> str | None:
+        """The experiments folder, absolute."""
+        return self.folder_setting("experiments")
+
+    @property
+    def home(self) -> str | None:
+        """The project's documents folder (its bunko/, or one outside it), absolute; None when documents go in the
+        project folder itself, as projects set up before 0.7 do."""
+        return self.folder_setting("home") if self.project else None
 
     def kind(self, name: str) -> dict:
         kind = self.data["kinds"].get(name)
@@ -293,6 +354,14 @@ def update(change, scope: str | None = None) -> str:
     path = scope_file(scope)
     data = modernize(read(path))
     change(data)
+    folder = os.path.dirname(path)
+    if folder != config_dir() and not os.path.isdir(folder):
+        # A new .bunko/ keeps its settings out of git from the start; delete the .gitignore to share them.
+        os.makedirs(folder)
+        with open(os.path.join(folder, ".gitignore"), "w", encoding="utf-8") as out:
+            out.write(
+                "# Bunko's settings for this folder: kept out of git. Delete this file to share them.\n*\n"
+            )
     target = os.path.join(os.path.dirname(path), FILE)  # an older report.json moves to doc.json
     write(target, data, private=os.path.dirname(target) == config_dir())
     if target != path:

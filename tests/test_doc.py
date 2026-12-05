@@ -74,13 +74,15 @@ class Settings(Case):
         self.assertFalse(settings.configured)
         self.assertIsNone(settings.experiments)  # until set up
         self.assertEqual(
-            (settings.data["layout"], settings.data["experiment_layout"]), ("project", "experiment")
+            (settings.data["layout"], settings.data["experiment_layout"]), ("bunko", "experiment")
         )
         self.assertEqual(
             sorted(settings.data["kinds"]),
             ["explainer", "proposal", "results", "review", "status", "write-up"],
         )
-        self.assertEqual(sorted(settings.data["layouts"]), ["experiment", "project", "simple"])
+        self.assertEqual(
+            sorted(settings.data["layouts"]), ["bunko", "experiment", "project", "simple"]
+        )
 
     def test_init_writes_every_setting(self):
         out = self.init()
@@ -101,7 +103,10 @@ class Settings(Case):
 
     def test_choosing_the_defaults_counts_as_set_up(self):
         self.assertFalse(config.Settings().configured)
-        self.run_doc("init")  # no choices: the defaults
+        _, _, err = self.run_doc("init", ok=False)  # the look is a question, never assumed
+        self.assertIn("--defaults", err)
+        self.assertFalse(config.Settings().configured)
+        self.run_doc("init", "--defaults")
         self.assertTrue(config.Settings().configured)
 
     def test_project_overrides_user_and_can_remove_a_kind(self):
@@ -344,13 +349,127 @@ class ProjectsAndExperiments(Case):
     def test_a_project_is_marked_and_found_from_anywhere_inside(self):
         marked, _, _ = self.run_doc("project", str(self.repo))
         self.assertEqual(marked["project"], str(self.repo))
+        self.assertEqual(marked["files_created"], [str(self.repo / "bunko" / "README.md")])
         os.chdir(self.repo / "src" / "deep")
         result, _, _ = self.run_doc("new", "explainer", "How it works")
         self.assertEqual((result["in"], result["folder"]), ("project", str(self.repo)))
-        self.assertEqual(result["layout"], "project")
-        self.assertEqual(result["document"], str(self.repo / "reports" / "how-it-works.html"))
-        self.assertEqual(result["files_created"], [])  # a repo's own files are left alone
-        self.assertFalse((self.repo / "README.md").exists())
+        self.assertEqual(result["layout"], "bunko")
+        home = self.repo / "bunko"
+        self.assertEqual(result["home"], str(home))
+        self.assertEqual(result["document"], str(home / "docs" / "how-it-works.html"))
+        self.assertEqual(result["files_created"], [])  # made when the project was set up
+        self.assertFalse((self.repo / "README.md").exists())  # the repo's own files are left alone
+        for folder in (home, self.repo / ".bunko"):  # both keep themselves out of git
+            self.assertIn("*", (folder / ".gitignore").read_text().split())
+
+    def test_a_project_can_keep_its_documents_outside_it(self):
+        outside = self.dir / "notes" / "app"
+        self.run_doc("project", str(self.repo), "--home", str(outside))
+        os.chdir(self.repo)
+        result, _, _ = self.run_doc("new", "write-up", "Kickoff")
+        self.assertEqual(result["document"], str(outside / "notes" / "kickoff.html"))
+        self.assertFalse((self.repo / "bunko").exists())
+
+    def test_keep_copies_a_document_and_its_files_into_the_repo(self):
+        self.run_doc("project", str(self.repo))
+        os.chdir(self.repo)
+        made, _, _ = self.run_doc("new", "explainer", "Gate")
+        doc = pathlib.Path(made["document"])
+        (doc.parent / "data" / "gate").mkdir(parents=True)
+        (doc.parent / "data" / "gate" / "plot.png").write_bytes(b"png")
+        kept, _, _ = self.run_doc("keep", str(doc), "--to", "docs/reports")
+        self.assertEqual(kept["kept"][0], str(self.repo / "docs" / "reports" / "gate.html"))
+        self.assertTrue((self.repo / "docs" / "reports" / "data" / "gate" / "plot.png").exists())
+        self.assertTrue(doc.exists())  # copied, not moved
+        _, _, err = self.run_doc("keep", str(doc), "--to", "docs/reports", ok=False)
+        self.assertIn("Already there", err)
+
+    def _repo_with_worktree(self):
+        import subprocess
+
+        def git(*args, cwd=self.repo):
+            subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+        git("init", "-q")
+        (self.repo / "README.md").write_text("# App")
+        git("add", "README.md")
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start")
+        self.run_doc("project", str(self.repo))
+        tree = self.dir / "agent-tree"
+        git("worktree", "add", "-q", str(tree))
+        os.chdir(tree)  # an agent's session, in its own worktree
+        return tree, lambda: subprocess.run(
+            ["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True
+        ).stdout.strip()
+
+    def test_in_a_worktree_the_agent_edits_its_own_copy_and_saves_it(self):
+        tree, status = self._repo_with_worktree()
+        main_home, tree_home = self.repo / "bunko", tree / "bunko"
+        result, _, _ = self.run_doc("new", "status", "Week")
+        doc = pathlib.Path(result["document"])
+        self.assertEqual(
+            doc, tree_home / "docs" / "week.html"
+        )  # where the agent's own tools may write
+        self.assertEqual(result["main_copy"], str(main_home / "docs" / "week.html"))
+        self.assertTrue(pathlib.Path(result["main_copy"]).exists())  # the link works from the start
+        self.assertEqual(status(), "")  # the worktree's Bunko folder stays out of git
+
+        doc.write_text(doc.read_text() + "<!-- edited -->")
+        (tree_home / "docs" / "data" / "week").mkdir(parents=True)
+        (tree_home / "docs" / "data" / "week" / "plot.png").write_bytes(b"png")
+        (tree_home / "notes").mkdir(exist_ok=True)
+        (tree_home / "notes" / "scratch.md").write_text("not this one")
+        saved, _, _ = self.run_doc("save", str(doc))
+        self.assertEqual(
+            sorted(saved["saved"]),
+            [
+                str(main_home / "docs" / "data" / "week" / "plot.png"),
+                str(main_home / "docs" / "week.html"),
+            ],
+        )
+        self.assertIn("<!-- edited -->", (main_home / "docs" / "week.html").read_text())
+        self.assertFalse((main_home / "notes" / "scratch.md").exists())  # only that document
+        again, _, _ = self.run_doc("save", str(doc))
+        self.assertEqual((again["saved"], again["unchanged"]), ([], 2))
+
+        main_doc = main_home / "docs" / "week.html"
+        main_doc.write_text("changed in the main checkout")
+        later = os.path.getmtime(doc) + 10
+        os.utime(main_doc, (later, later))
+        doc.write_text(doc.read_text() + "<!-- again -->")
+        clash, _, _ = self.run_doc("save", str(doc))
+        self.assertEqual(clash["conflicts"], [str(main_doc)])
+        self.assertEqual(main_doc.read_text(), "changed in the main checkout")
+
+        _, _, err = self.run_doc("save", str(tree / "README.md"), ok=False)
+        self.assertIn("isn't in a Bunko folder", err)
+
+    def test_check_saves_a_document_written_in_a_worktree(self):
+        self._repo_with_worktree()
+        result, _, _ = self.run_doc("new", "explainer", "Gate")
+        doc = pathlib.Path(result["document"])
+        doc.write_text(doc.read_text().replace("</h1>", " today</h1>", 1))
+        checked, _, _ = self.run_doc("check", "--fix", str(doc), ok=None)
+        self.assertEqual(checked["saved"]["saved"], [result["main_copy"]])
+
+    def test_an_existing_document_is_copied_into_the_worktree_to_update(self):
+        self._repo_with_worktree()
+        main_doc = self.repo / "bunko" / "docs" / "gate.html"
+        os.chdir(self.repo)
+        self.run_doc("new", "explainer", "Gate")
+        main_doc.write_text(main_doc.read_text() + "<!-- current -->")
+        os.chdir(self.dir / "agent-tree")
+        result, _, _ = self.run_doc("new", "explainer", "Gate")
+        self.assertTrue(result["existed"])
+        self.assertIn("<!-- current -->", pathlib.Path(result["document"]).read_text())
+
+    def test_keep_from_a_worktree_goes_into_the_worktree(self):
+        tree, _ = self._repo_with_worktree()
+        result, _, _ = self.run_doc("new", "explainer", "Gate")
+        kept, _, _ = self.run_doc("keep", result["document"], "--to", "docs")
+        self.assertEqual(
+            kept["kept"], [str(tree / "docs" / "gate.html")]
+        )  # committed with the agent's work
 
     def test_an_experiment_inside_a_project_is_closer(self):
         self.run_doc(

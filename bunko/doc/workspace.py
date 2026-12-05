@@ -9,14 +9,16 @@ Whichever is closer wins, so an experiment inside a project's experiments folder
 from __future__ import annotations
 
 import datetime
+import filecmp
 import json
 import os
 import re
+import shutil
 import subprocess
 from html import escape, unescape
 
 from .. import registry
-from .config import PROJECT_DIR, ConfigError, Settings
+from .config import PROJECT_DIR, ConfigError, Settings, in_main_checkout, in_worktree, worktree_of
 from .themes import THEME_BLOCK, UNMARKED_BLOCK, Theme, slugify
 
 META = re.compile(r'<meta\s+name="bunko:(\w+)"\s+content="([^"]*)"', re.I)
@@ -141,7 +143,9 @@ def git_root(path: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     top = done.stdout.strip()
-    return top if done.returncode == 0 and top else None
+    return (
+        in_main_checkout(top) if done.returncode == 0 and top else None
+    )  # a worktree's main checkout
 
 
 def where(folder: str) -> dict:
@@ -178,6 +182,7 @@ def where(folder: str) -> dict:
         "how": how,
         "above": above,
         "at": found[0] if found else None,
+        "home": settings.home if how == "project" else None,
         "experiments": settings.experiments,
         "repo": repo,
         "suggested_project": base,
@@ -186,6 +191,146 @@ def where(folder: str) -> dict:
         "personal_settings": bool(settings.user),
         "scopes": [path for path, _ in settings.scopes],
     }
+
+
+def ignore_itself(folder: str) -> None:
+    """Make a folder git ignores entirely, without touching the repository's own .gitignore."""
+    os.makedirs(folder, exist_ok=True)
+    marker = os.path.join(folder, ".gitignore")
+    if not os.path.exists(marker):
+        with open(marker, "w", encoding="utf-8") as out:
+            out.write("# Bunko's folder: kept out of git. Delete this file to track it.\n*\n")
+
+
+def keep(path: str, to: str, project: str | None = None) -> dict:
+    """Copy a document (with its files) or a folder from Bunko's folder into the repository, where git sees it.
+    From a worktree, it goes into the worktree, to be committed with the rest of its work. Nothing is moved or
+    overwritten."""
+    path = os.path.abspath(path)
+    source = path if os.path.exists(path) else in_main_checkout(path)
+    if not os.path.exists(source):
+        raise ConfigError(f"No such file or folder: {path}")
+    root = project or Settings(os.path.dirname(source)).project or git_root(source)
+    if not root:
+        raise ConfigError("Not in a project: pass --project FOLDER")
+    pair = worktree_of(path) or worktree_of(os.getcwd())
+    if pair and os.path.realpath(root) == os.path.realpath(pair[1]):
+        root = pair[0]
+    target = to if os.path.isabs(to) else os.path.join(root, to)
+    dest = os.path.join(target, os.path.basename(source.rstrip(os.sep)))
+    if os.path.exists(dest):
+        raise ConfigError(f"Already there, left as it is: {dest}")
+    copied = [dest]
+    os.makedirs(target, exist_ok=True)
+    if os.path.isdir(source):
+        shutil.copytree(source, dest)
+    else:
+        shutil.copy2(source, dest)
+        files = os.path.join(
+            os.path.dirname(source), "data", stem(source)
+        )  # its images and data, linked relatively
+        if source.endswith((".html", ".htm")) and os.path.isdir(files):
+            beside = os.path.join(target, "data", stem(source))
+            if not os.path.exists(beside):
+                shutil.copytree(files, beside)
+                copied.append(beside)
+    return {"kept": copied, "project": root}
+
+
+def document_files(document: str) -> list:
+    """A document's own data folder and builder script, wherever its layout puts them."""
+    found = current(os.path.dirname(document))
+    if not found:
+        return []
+    folder, what = found
+    settings = at(folder, what)
+    base = (settings.home if what == "project" else None) or folder
+    return [data_path(settings, base, document), builder_path(settings, base, document)]
+
+
+def _copy(source: str, dest: str, report: dict) -> None:
+    """Copy one file if it changed. A destination changed since the source was copied from it is left alone."""
+    if os.path.exists(dest):
+        if filecmp.cmp(source, dest, shallow=False):
+            report["unchanged"] += 1
+            return
+        if os.path.getmtime(dest) > os.path.getmtime(source):
+            report["conflicts"].append(dest)
+            return
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    shutil.copy2(source, dest)
+    report["saved"].append(dest)
+
+
+def save(paths: list) -> dict:
+    """Copy documents (with their data folders and builders) or folders an agent made in its worktree's Bunko
+    folder to the same place in the main checkout. Only what changed is copied, nothing is deleted, and
+    nothing else in the main checkout is touched. Outside a worktree there's nothing to do."""
+    report = {"saved": [], "unchanged": 0, "conflicts": [], "not_in_a_worktree": []}
+    for given in paths:
+        path = os.path.abspath(os.path.expanduser(given))
+        pair = worktree_of(path)
+        if not pair:
+            report["not_in_a_worktree"].append(path)
+            continue
+        main = in_main_checkout(path)
+        settings = Settings(os.path.dirname(main))
+        allowed = [folder for folder in (settings.home, settings.experiments) if folder]
+        if not any(_inside(main, folder) for folder in allowed):
+            raise ConfigError(
+                f"{path} isn't in a Bunko folder or experiments folder; to put it in the repo, commit it in the "
+                "worktree, or use bunko doc keep."
+            )
+        if not os.path.exists(path):
+            raise ConfigError(f"No such file or folder: {path}")
+        items = [(path, main)]
+        if os.path.isfile(path) and path.endswith((".html", ".htm")):
+            for extra in document_files(main):
+                copy = in_worktree(extra, pair)
+                if copy and os.path.exists(copy):
+                    items.append((copy, extra))
+        for source, dest in items:
+            if os.path.isdir(source):
+                for top, _dirs, files in os.walk(source):
+                    for name in files:
+                        file = os.path.join(top, name)
+                        _copy(file, os.path.join(dest, os.path.relpath(file, source)), report)
+            else:
+                _copy(source, dest, report)
+    if report["conflicts"]:
+        report["note"] = (
+            "These changed in the main checkout since the worktree's copy was made, so they were left alone: "
+            "compare the two, then copy by hand or update the worktree's copy."
+        )
+    return report
+
+
+def _to_worktree(result: dict, pair: tuple[str, str]) -> None:
+    """Give an agent in a worktree its own copy of the document to edit (its file tools can't write into the
+    main checkout), and point the result at it. The main checkout keeps the copy the link shows."""
+    home = result.get("home")
+    if home and in_worktree(home, pair):
+        ignore_itself(in_worktree(home, pair))  # the worktree's Bunko folder stays out of git too
+    for key in ("document", "data", "builder"):
+        main = result.get(key)
+        copy = in_worktree(main, pair) if main else None
+        if not copy:
+            continue
+        if os.path.exists(main) and not os.path.exists(copy):
+            os.makedirs(os.path.dirname(copy), exist_ok=True)
+            (shutil.copytree if os.path.isdir(main) else shutil.copy2)(main, copy)
+        result[key] = copy
+        if key == "document":
+            result["main_copy"] = main
+    files = []
+    for main in result["files_created"]:
+        copy = in_worktree(main, pair)
+        if copy and not os.path.exists(copy):
+            os.makedirs(os.path.dirname(copy), exist_ok=True)
+            shutil.copy2(main, copy)
+        files.append(copy or main)
+    result["files_created"] = files
+    result["worktree"] = pair[0]
 
 
 def at(path: str, what: str) -> Settings:
@@ -284,10 +429,16 @@ def new(
     settings = at(path, what)
     definition = settings.kind(kind)
     created = [] if exists else create(settings, path)
-    document = document_path(settings, path, kind, title)
+    home = settings.home if what == "project" else None
+    if home and not os.path.isdir(home):  # the project's Bunko folder, made on first use
+        ignore_itself(home)
+        created += create(settings, home)
+    base = home or path  # a project with a Bunko folder keeps its documents there, not in the repo
+    document = document_path(settings, base, kind, title)
     result = {
         "in": what,
         "folder": path,
+        "home": home,
         "created": not exists,
         "files_created": created,
         "layout": settings.layout_name,
@@ -297,8 +448,8 @@ def new(
         "audience": definition.get("audience", ""),
         "guidelines": settings.guidelines(kind),
         "theme": definition.get("theme") or settings.data["theme"],
-        "data": data_path(settings, path, document),
-        "builder": builder_path(settings, path, document) if definition.get("builder") else None,
+        "data": data_path(settings, base, document),
+        "builder": builder_path(settings, base, document) if definition.get("builder") else None,
     }
     if not result["existed"]:
         os.makedirs(os.path.dirname(document), exist_ok=True)
@@ -306,8 +457,11 @@ def new(
         with open(document, "w", encoding="utf-8") as out:
             out.write(Theme(result["theme"], settings).render(spec))
         if result["builder"] and not os.path.exists(result["builder"]):
-            write_builder(result["builder"], document, spec, path)
+            write_builder(result["builder"], document, spec, base)
     result["link"] = link(document)
+    pair = worktree_of(cwd or os.getcwd())
+    if pair and in_worktree(document, pair):
+        _to_worktree(result, pair)
     return result
 
 

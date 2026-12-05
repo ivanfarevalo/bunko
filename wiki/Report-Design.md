@@ -289,3 +289,41 @@ project's experiments are called experiments, not projects, to avoid "a
 project with a projects folder". The old `root`, its `layout`, and
 `--workspace` are read as the experiments folder, the experiment layout, and
 `--experiment`.
+
+## The Bunko folder (2026-12-04)
+
+Trying 0.6.1 on a new project showed that fitting documents into each repo's
+own structure costs more than it gives: `.gitignore` collisions (a `data/`
+rule hiding a document's files), a pull request just to see a developer
+document, and documents left behind in agent worktrees. Most of what Bunko
+writes is for the developer, not the repo.
+
+Decided with Ivan:
+- **A visible `bunko/` folder** at the project's top holds its documents,
+  notes, and experiments, and ignores itself with its own `.gitignore` (`*`).
+  Visible, so it needs no special case in the server and people see it.
+  Bunko owns its arrangement (the `bunko` layout), so "layout" no longer
+  means fitting around the repo.
+- **Settings stay in a hidden `.bunko/`**, also self-ignoring. Kept apart from
+  the documents folder so its location (`home`) is a setting: the documents
+  folder can be renamed or moved outside the project without touching where
+  settings are found.
+- **Per project, asked once:** documents in its `bunko/` (default) or a folder
+  outside it. Never one global folder by default.
+- **After the first document**, the agent says where it went and that it's
+  git-ignored, and invites changes: elsewhere, organized differently, or kept
+  in the repo (`bunko doc keep`, a copy, only after asking).
+- **Worktrees:** the main checkout's `.bunko/` and `bunko/` are the real ones
+  (found with `git rev-parse --git-common-dir`). Tested 2026-12-04: an agent
+  in a worktree (a session or a subagent) can read the main checkout, but its
+  Write and Edit tools refuse to write there, even through a link; only the
+  shell can. So the agent writes a copy in the worktree's own `bunko/`, and
+  `bunko doc save FILE` copies that one document with its data folder and
+  builder, only what changed, like a narrow rsync. Not the whole folder: the
+  main one holds other sessions' work. A destination changed meanwhile is
+  left alone and reported. An earlier `bunko doc write` (content on standard
+  input) was dropped: it made agents rewrite whole files through the shell.
+- **Existing setups are left alone**: projects using the `project` layout keep
+  writing inside the repo, and folder-wide experiments folders keep working.
+- The look question can't be skipped: `bunko doc init` needs `--defaults` or
+  `--style`.
