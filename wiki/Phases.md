@@ -191,6 +191,8 @@ and that documents written in an agent's worktree get stranded there. Each
 project now gets its own git-ignored `bunko/` folder that Bunko arranges,
 always in the main checkout; keeping something in the repo is opt-in
 (`bunko doc keep`).
+**0.7.1** (2026-12-05): `bunko link --server NAME`, and `BUNKO_SERVER` honored
+by `bunko link` and `bunko doc` links, so a script's own server gives its links.
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh
