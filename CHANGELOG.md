@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.7.0)
+## 0.7.0
 
 Each project's documents in its own git-ignored Bunko folder.
 
