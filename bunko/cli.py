@@ -371,17 +371,27 @@ def link_command(argv) -> None:
     )
     parser.add_argument("path", nargs="?", default=".", help="file or folder (default: current)")
     parser.add_argument("--line", type=int, metavar="N", help="open a text file at this line")
+    parser.add_argument(
+        "--server",
+        help="ask this named server (default: $BUNKO_SERVER, else whichever serves the path most closely)",
+    )
     args = parser.parse_args(argv)
     path = os.path.expanduser(args.path)
     if not os.path.exists(path):
         sys.exit(f"bunko link: no such file or folder: {args.path}")
-    found = registry.server_for(path, registry.running())
+    name = registry.server_named(args.server)
+    records = registry.running_named(name)
+    if name and not records:
+        sys.exit(f"bunko link: no Bunko server named {name!r} is running (see `bunko servers`)")
+    found = registry.server_for(path, records)
     if found is None:
         folder = path if os.path.isdir(path) else os.path.dirname(os.path.abspath(path))
-        sys.exit(
-            f"bunko link: no running bunko serves {os.path.abspath(path)}\n"
-            f"  start one with: bunko {folder}"
-        )
+        if name:
+            problem = f"the Bunko server {name!r} doesn't serve"
+            start = f"bunko --server {name} {folder}" if name != "default" else f"bunko {folder}"
+        else:
+            problem, start = "no running bunko serves", f"bunko {folder}"
+        sys.exit(f"bunko link: {problem} {os.path.abspath(path)}\n  serve it with: {start}")
     record, rel = found
     if registry.is_hidden(rel) and not record["hidden"]:
         sys.exit(f"bunko link: {rel} is a dotfile path, which the server at {record['url']} hides")
@@ -394,7 +404,9 @@ def servers_command(argv) -> None:
     ).parse_args(argv)
     records = registry.running()
     for record in records:
-        print(f"{record['url']}  {record['root']}  (pid {record['pid']})")
+        name = record.get("server", "default")
+        named = "" if name == "default" else f"  [{name}]"
+        print(f"{record['url']}  {record['root']}{named}  (pid {record['pid']})")
     if not records:
         print("No bunko servers running.")
 

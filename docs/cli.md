@@ -85,11 +85,13 @@ link to the report they just wrote.
 | `bunko link report/RESULTS.html` | The app URL for that file |
 | `bunko link train.log --line 420` | Opens a text file at line 420 |
 | `bunko link` | The current folder |
-| `bunko servers` | Every running server, with its URL and folder |
+| `bunko link --server team report.html` | Ask the server named `team` (or set `BUNKO_SERVER=team`) |
+| `bunko servers` | Every running server, with its URL, folder, and name |
 
 Each server records its folder and URL in `$XDG_RUNTIME_DIR/bunko/servers/`
 (or `~/.cache/bunko/run/servers/`) while it runs. When folders nest, the
-innermost server wins. The URL is `--public-url` if one was given; your
+innermost server wins, unless `--server NAME` or `BUNKO_SERVER` names the
+server to ask, as a script that starts its own server does. The URL is `--public-url` if one was given; your
 Tailscale HTTPS name under `--allow-user`, when `tailscale` can report it;
 otherwise the address the server listens on. `bunko link` exits with status 1,
 and says why, when no running server serves the path or the path is hidden.
@@ -129,7 +131,7 @@ so two services never add their folders to one another.
 | Variable | Effect |
 |---|---|
 | `BUNKO_TOKEN` | Use this token instead of the token file |
-| `BUNKO_SERVER` | The server commands are about, when `--server` isn't given |
+| `BUNKO_SERVER` | The server commands are about, when `--server` isn't given, including the server `bunko link` and `bunko doc` links come from |
 | `XDG_CONFIG_HOME` | Base for `bunko/token`, `bunko/state/`, `bunko/workspaces.json`, `bunko/servers/`, and systemd user units (default `~/.config`) |
 | `XDG_CACHE_HOME` | Base for `bunko/thumbs` (default `~/.cache`) |
 | `XDG_RUNTIME_DIR` | Base for `bunko/servers/`, the records `bunko link` reads (default `~/.cache/bunko/run`) |

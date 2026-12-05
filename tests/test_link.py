@@ -128,6 +128,39 @@ class Registry(unittest.TestCase):
             self.run_cli("link", str(self.dir / "outside.txt"))[1], "http://outer/#/w/outside.txt"
         )
 
+    def test_a_named_server_is_asked_by_name(self):
+        self.register(self.site, "http://main/")
+        with mock.patch("os.getpid", return_value=os.getppid()):
+            registry.register(
+                [("w", str(self.site))],
+                False,
+                "127.0.0.1",
+                self.port,
+                "http://view/",
+                "view-report",
+            )
+        target = str(self.site / "sub dir")
+        self.assertEqual(
+            self.run_cli("link", target, "--server", "view-report")[1], "http://view/#/w/sub%20dir"
+        )
+        self.assertEqual(
+            self.run_cli("link", target, "--server", "default")[1], "http://main/#/w/sub%20dir"
+        )
+        with mock.patch.dict(os.environ, {"BUNKO_SERVER": "view-report"}):
+            self.assertEqual(self.run_cli("link", target)[1], "http://view/#/w/sub%20dir")
+            from bunko.doc import workspace
+
+            self.assertEqual(workspace.link(target), "http://view/#/w/sub%20dir")
+        code, _, err = self.run_cli("link", target, "--server", "other")
+        self.assertEqual(code, 1)
+        self.assertIn("no Bunko server named 'other'", err)
+        code, _, err = self.run_cli(
+            "link", str(self.dir / "outside.txt"), "--server", "view-report"
+        )
+        self.assertIn("doesn't serve", err)
+        self.assertIn("bunko --server view-report", err)
+        self.assertIn("[view-report]", self.run_cli("servers")[1])
+
     def test_no_server_says_how_to_start_one(self):
         self.register(self.site)
         code, _, err = self.run_cli("link", str(self.dir / "outside.txt"))
