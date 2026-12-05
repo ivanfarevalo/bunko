@@ -76,6 +76,21 @@ def running() -> list:
     return found
 
 
+def server_named(given: str | None = None) -> str | None:
+    """The server a link should come from: --server, else $BUNKO_SERVER; None for whichever serves the path."""
+    name = (given or os.environ.get("BUNKO_SERVER") or "").strip().lower()
+    return name or None
+
+
+def running_named(name: str | None) -> list:
+    """The running servers with that name (all of them for None). Records from before 0.6 have no name: the
+    default server's."""
+    records = running()
+    if name is None:
+        return records
+    return [record for record in records if record.get("server", "default") == name]
+
+
 def _alive(record: dict) -> bool:
     try:
         os.kill(int(record["pid"]), 0)

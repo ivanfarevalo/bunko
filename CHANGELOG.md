@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1
+
+- `bunko link --server NAME` asks that named server for the address, and
+  `bunko link` and the links `bunko doc` prints follow `BUNKO_SERVER`, like
+  the other commands. Before, they asked every running server and took the
+  one serving the path most closely, so a script's own server and your main
+  one serving the same folder could give either address. `bunko servers`
+  shows each server's name.
+
 ## 0.7.0
 
 Each project's documents in its own git-ignored Bunko folder.

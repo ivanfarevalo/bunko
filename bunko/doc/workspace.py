@@ -400,7 +400,8 @@ def git_commit(folder: str) -> str | None:
 
 
 def link(path: str) -> str | None:
-    found = registry.server_for(path, registry.running())
+    """The document's address in the running Bunko that serves it: the one $BUNKO_SERVER names, if set."""
+    found = registry.server_for(path, registry.running_named(registry.server_named()))
     if not found:
         return None
     record, rel = found
