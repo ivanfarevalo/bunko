@@ -1,8 +1,7 @@
 # Design: the library, projects, and workspaces
 
-Status: **proposed 2026-12-06, for review.** Builds on decisions made with Ivan
-on 2026-12-05 and 2026-12-06. Questions marked **(decide)** need an answer
-before the phase that needs them. Replaces the in-repo Bunko folder of 0.7.
+Status: **agreed 2026-12-06** with Ivan, after review; one open question at
+the end. Replaces the in-repo Bunko folder of 0.7.
 
 ## Why
 
@@ -57,12 +56,13 @@ ordinary tracked file that git handles like code.
 │   │   ├── bunko.json                which repository it is; its layout, kinds, guidelines
 │   │   ├── docs/                     documents (docs/build, docs/data as in 0.7's bunko layout)
 │   │   ├── notes/
-│   │   └── experiments/20261206_quick-test/
+│   │   └── experiments/20261206_quick-test/   made with the first experiment
 │   └── app-2/                        a second repository also called app
 └── workspaces/
     └── resideo/
         ├── bunko.json                its projects and folders
-        └── docs/                     documents about several of its projects
+        ├── docs/                     documents about several of its projects
+        └── experiments/              made with its first experiment
 ```
 
 ## Projects
@@ -75,16 +75,28 @@ records the main checkout's path, and its `origin` remote. A repository that
 moved is found by its remote and its new path recorded. Without git, the
 agent decides the project's top folder, as in 0.6.1.
 
-**Set up without a question.** The first document for a new project creates
-its library folder and tells the user, once, where it is and that nothing was
-written into the repository. Names come from the repository's folder;
-a name already taken by another repository gets `-2`, `-3`.
+**Set up without a setup question.** The first document for a new project
+creates its library folder and tells the user, once, where it is and that
+nothing was written into the repository. Names come from the repository's
+folder; a name already taken by another repository gets `-2`, `-3`.
+
+**One question, once: its workspace.** When a project is in no workspace, the
+agent asks at its first document, without holding the document up:
+
+> "rvp-analytics isn't in a workspace yet. Is it part of one?
+> 1. Resideo (with mltk, overlay-player)
+> 2. A new workspace: what's it called, and what else belongs in it (other
+>    repositories, a data folder)?
+> 3. No, it stands alone."
+
+The answer is saved in the project's `bunko.json`, so "stands alone" is never
+asked again, and the reply ends with the workspace's link, where it can be
+changed later.
 
 **Settings** for a project live in its `bunko.json`. The scopes become, from
 broadest: the user's settings, the workspace's, folder scopes (a `.bunko/` in
 a folder above the work, such as `~/Resideo/.bunko`, which keep working), and
-the project's. A `.bunko/doc.json` committed in a repository is still read,
-for teams that want to share settings; Bunko never writes one.
+the project's. Nothing is read from or written to the repository itself.
 
 ## Documents
 
@@ -146,24 +158,23 @@ Worktrees are found with `git worktree list`, not by showing hidden folders
 (Claude Code's live in `.claude/worktrees/`), and are refreshed as they come
 and go. They're read-only, like everything Bunko serves.
 
+**Experiments** in a project or a workspace start in its library folder,
+`experiments/<date>_<name>/`. The folder is made with the first experiment,
+not before, and the agent asks once where experiments should go, suggesting
+that one. Layouts stay defaults: any arrangement can be saved instead.
+
 **Hidden everywhere:** dotfiles and dot-folders, as today, and credential
 files (`*.pem`, `*.key`, `id_rsa*`, `credentials*.json`, `*.p12`) in every
 workspace. Search skips `node_modules`, `__pycache__`, and build output.
 
-### Workspaces and servers **(decide)**
+### Workspaces and servers
 
-0.6's "workspaces" are the folders one server serves; its named servers each
-have their own folders, port, and access rule. Two ways to fit the new
-workspaces:
-
-1. **One server shows all your workspaces** (recommended). The library and
-   every workspace's projects and folders are served together, and the
-   picker chooses which you see. A separate named server is only for a
-   different access rule (a team server on the tailnet). Today's served
-   folders become the folders of a default workspace.
-2. **A workspace is a server.** Each workspace runs its own server and port.
-   Simpler to explain, but switching workspaces means switching tabs and
-   ports, and links depend on which servers are running.
+**One server shows all your workspaces;** the picker chooses which you see.
+A separate named server (`bunko --server NAME`) is for a different access
+rule, such as a team server on the tailnet; each person runs their own.
+Quick serving stays as it is: `uvx bunko FOLDER` with no Bunko running serves
+that folder, `bunko --temp FOLDER` adds one for this run only, and
+`bunko --server NAME FOLDER` starts a separate server on its own port.
 
 ## Setup, after this
 
@@ -171,14 +182,14 @@ workspaces:
 2. The library: `~/Bunko`, or `~/BunkoDocs` when `~/Bunko` is a git
    repository (Bunko's own source, say), or a folder the user names. Bunko
    adds it to the server so links work.
-3. A new project: no question. The agent says where its documents went.
-4. A document about several projects: which workspace (or a new one).
+3. A new project: no setup question. The agent says where its documents
+   went, and asks once which workspace it belongs to, if any.
+4. A first experiment: where experiments go, with a suggestion.
 
 ## Moving from 0.7 and earlier
 
-- **0.7 projects with `bunko/` inside the repository:** Bunko says once that
-  documents now live in the library, and `bunko doc project --move` moves the
-  folder and its `.bunko/` settings there.
+- **0.7 projects with `bunko/` inside the repository:** no migration (only
+  Ivan used 0.7; he moves his by hand). Bunko ignores them.
 - **Projects with the 0.5 `project` layout** (documents in the repository's
   own folders, tracked): they're tracked files already, so they stay. New
   documents go to the library unless `--in` says otherwise.
@@ -189,19 +200,20 @@ workspaces:
 
 ## Phases
 
-1. **0.8, the library.** The library and its guard; projects recognized from
-   git and recorded in the library; project settings in `bunko.json`;
-   documents in the library from any checkout; `keep` remembering its
-   source; links to the repository as notes; `--move` for 0.7 projects; 0.7's
+1. **0.8, the library and workspaces' lists.** The library and its guard;
+   projects recognized from git and recorded in the library; project settings
+   in `bunko.json`; documents in the library from any checkout; experiments
+   made when first needed, asked once; `keep` remembering its source; links
+   to the repository as notes; named workspaces as lists, with
+   `bunko workspace` commands and the once-per-project question; 0.7's
    in-repository folder and worktree copying removed; the skill and docs.
-2. **0.9, workspaces.** Named workspaces and their commands; the sidebar's
-   picker, Projects (Documents, Files, Worktrees), Folders, and Documents;
-   credential files hidden; the decision above on servers.
+2. **0.9, workspaces in the browser.** The sidebar's picker, Projects
+   (Documents, Files, Worktrees), Folders, Other folders, and Documents;
+   credential files hidden; search skipping heavy folders.
 
-## Open questions
+## Open question
 
-1. Workspaces and servers: one server for all (recommended), or one each?
-2. Experiments: a project's go in its library folder. Should a workspace
-   have its own experiments folder too, for work across projects?
-3. Should a session's first document in a project that's in no workspace
-   offer to add it to one, or leave workspaces entirely to the user?
+1. `bunko FOLDER` while your server runs adds the folder to it, as since 0.6.
+   With workspaces, it would show loose under "Other folders" until it's put
+   in a workspace or removed (recommended), or be added to the current
+   workspace.
