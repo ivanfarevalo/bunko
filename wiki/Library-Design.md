@@ -1,0 +1,207 @@
+# Design: the library, projects, and workspaces
+
+Status: **proposed 2026-12-06, for review.** Builds on decisions made with Ivan
+on 2026-12-05 and 2026-12-06. Questions marked **(decide)** need an answer
+before the phase that needs them. Replaces the in-repo Bunko folder of 0.7.
+
+## Why
+
+0.7 put each project's documents in a git-ignored `bunko/` folder inside its
+repository. Using it from agent sessions on a real project showed that
+ignored files inside a repository are the problem:
+
+- **Ignored files exist only in the checkout that wrote them.** A session in
+  a git worktree has its own `bunko/`, so 0.7 copied documents between the
+  worktree and the main checkout. `bunko doc check` did it silently, even
+  when the check failed, and agents copied other documents into the worktree
+  to clear link errors, leaving stale copies to conflict later.
+- **Ignored files are lost with the worktree.** Git and Claude Code remove a
+  worktree with `git worktree remove --force`; ignored files "don't count",
+  so nothing warns. Claude Code removes a helper agent's worktree as soon as
+  the agent finishes if `git status` is clean, which ignored files never
+  change. A test agent's document was deleted this way.
+- **No hook can prevent that.** Claude Code's `WorktreeRemove` hook runs only
+  for worktrees a custom `WorktreeCreate` hook made; its own git worktrees are
+  removed with nothing to intercept. A Stop hook or a PreToolUse hook can make
+  the agent ask first, but only for the cases they see.
+
+What agents may write, tested 2026-12-04 and 2026-12-05 with Claude Code:
+
+| Who | Its worktree | The main checkout | Outside the repository |
+|---|---|---|---|
+| A session working in a worktree | yes | **no** (Write and Edit refuse, even through a link) | **yes** |
+| A helper agent isolated in a worktree | yes | no | **no** |
+| Either, through the shell | yes | yes | yes |
+
+## The idea
+
+Documents live in **one library folder, outside every repository.** Every
+session, in a main checkout or any worktree, writes to the same path. There's
+nothing to copy, promote, or lose, and git never sees it. A document someone
+wants in the repository is copied there on request, and from then on it's an
+ordinary tracked file that git handles like code.
+
+| Word | What it is |
+|---|---|
+| **Library** | The one folder holding all of a person's Bunko documents: `~/Bunko`, or `~/BunkoDocs` if `~/Bunko` is a git repository. Never inside a repository. |
+| **Project** | Usually a git repository. Its documents, notes, and experiments live in the library, in `projects/<name>/`. The repository itself is untouched. |
+| **Workspace** | A name and a list: projects, and other folders from anywhere on disk, that belong together. Not a folder. Its own documents (about several projects) live in `workspaces/<name>/`. |
+| **Folder** | Any other folder a workspace includes: a data drive, an experiments folder, notes. |
+| **Worktree** | A git worktree of a project, found with `git worktree list`. Shown in the project; documents never live in one. |
+| **Experiment** | A dated folder in an experiments folder, as today. A project's experiments live in its library folder. |
+
+```
+~/Bunko/                              the library
+├── projects/
+│   ├── kibitz/
+│   │   ├── bunko.json                which repository it is; its layout, kinds, guidelines
+│   │   ├── docs/                     documents (docs/build, docs/data as in 0.7's bunko layout)
+│   │   ├── notes/
+│   │   └── experiments/20261206_quick-test/
+│   └── app-2/                        a second repository also called app
+└── workspaces/
+    └── resideo/
+        ├── bunko.json                its projects and folders
+        └── docs/                     documents about several of its projects
+```
+
+## Projects
+
+**Recognized from git, wherever the session is.** Bunko finds the repository
+of the folder a command runs in (its main checkout, through
+`git rev-parse --git-common-dir`, so every worktree maps to the same
+project), and looks it up in the library: each project's `bunko.json`
+records the main checkout's path, and its `origin` remote. A repository that
+moved is found by its remote and its new path recorded. Without git, the
+agent decides the project's top folder, as in 0.6.1.
+
+**Set up without a question.** The first document for a new project creates
+its library folder and tells the user, once, where it is and that nothing was
+written into the repository. Names come from the repository's folder;
+a name already taken by another repository gets `-2`, `-3`.
+
+**Settings** for a project live in its `bunko.json`. The scopes become, from
+broadest: the user's settings, the workspace's, folder scopes (a `.bunko/` in
+a folder above the work, such as `~/Resideo/.bunko`, which keep working), and
+the project's. A `.bunko/doc.json` committed in a repository is still read,
+for teams that want to share settings; Bunko never writes one.
+
+## Documents
+
+- `bunko doc new` resolves the project and writes in
+  `~/Bunko/projects/<name>/`, by its layout. From a worktree it's the same
+  path, so the link and the file are the same for every session.
+- **Helper agents isolated in a worktree can't write there.** The skill tells
+  them to return their content to the session that started them, which
+  writes it.
+- **Two sessions editing one document:** Claude Code's Write and Edit already
+  refuse a file that changed since it was read, so Bunko adds nothing.
+- **Keeping a document in the repository:** `bunko doc keep FILE --to FOLDER`
+  copies it, with its data folder, into the checkout the session is in (a
+  worktree's copy gets committed with the rest of its work). The copy
+  records its source in a `<meta name="bunko:kept-from">`, and running `keep`
+  again refreshes it, showing what changed. One-way and on request: never a
+  live link.
+- **Links** from a library document to a tracked file in the repository
+  point at the main checkout. A link to a file missing there is a note, not
+  an error, and is never "fixed" by copying.
+- Writing straight into a repository folder is still possible
+  (`bunko doc new --in FOLDER`), as a plain tracked file Bunko doesn't
+  manage.
+
+## Workspaces
+
+A workspace is a saved list in the library (`workspaces/<name>/bunko.json`):
+
+```bash
+bunko workspace new resideo
+bunko workspace add resideo ~/Resideo/rvp-analytics ~/Resideo/mltk   # projects
+bunko workspace add resideo /mnt/data/resideo/iarevalo-experiments   # a folder
+bunko workspace remove resideo ~/Resideo/mltk                        # the list only
+```
+
+A project can be in several workspaces; its documents stay in one place.
+`/bunko` asks which workspace a cross-project document belongs to, and
+documents about one project go to the project.
+
+### In the browser
+
+The sidebar shows the current workspace, with a picker to switch:
+
+```
+Resideo ▾
+├── Projects
+│   ├── rvp-analytics
+│   │   ├── Documents          ~/Bunko/projects/rvp-analytics
+│   │   ├── Files              the main checkout
+│   │   └── Worktrees
+│   │       └── quick-test     from git worktree list; appears and goes live
+│   └── mltk
+├── Folders
+│   └── iarevalo-experiments
+└── Documents                  ~/Bunko/workspaces/resideo
+```
+
+Worktrees are found with `git worktree list`, not by showing hidden folders
+(Claude Code's live in `.claude/worktrees/`), and are refreshed as they come
+and go. They're read-only, like everything Bunko serves.
+
+**Hidden everywhere:** dotfiles and dot-folders, as today, and credential
+files (`*.pem`, `*.key`, `id_rsa*`, `credentials*.json`, `*.p12`) in every
+workspace. Search skips `node_modules`, `__pycache__`, and build output.
+
+### Workspaces and servers **(decide)**
+
+0.6's "workspaces" are the folders one server serves; its named servers each
+have their own folders, port, and access rule. Two ways to fit the new
+workspaces:
+
+1. **One server shows all your workspaces** (recommended). The library and
+   every workspace's projects and folders are served together, and the
+   picker chooses which you see. A separate named server is only for a
+   different access rule (a team server on the tailnet). Today's served
+   folders become the folders of a default workspace.
+2. **A workspace is a server.** Each workspace runs its own server and port.
+   Simpler to explain, but switching workspaces means switching tabs and
+   ports, and links depend on which servers are running.
+
+## Setup, after this
+
+1. First run, once: use the defaults, or personalize the look (as 0.6.1).
+2. The library: `~/Bunko`, or `~/BunkoDocs` when `~/Bunko` is a git
+   repository (Bunko's own source, say), or a folder the user names. Bunko
+   adds it to the server so links work.
+3. A new project: no question. The agent says where its documents went.
+4. A document about several projects: which workspace (or a new one).
+
+## Moving from 0.7 and earlier
+
+- **0.7 projects with `bunko/` inside the repository:** Bunko says once that
+  documents now live in the library, and `bunko doc project --move` moves the
+  folder and its `.bunko/` settings there.
+- **Projects with the 0.5 `project` layout** (documents in the repository's
+  own folders, tracked): they're tracked files already, so they stay. New
+  documents go to the library unless `--in` says otherwise.
+- **Folder scopes and experiments folders** (`~/Resideo/.bunko`,
+  `experiments` settings) keep working unchanged. A workspace can list such
+  an experiments folder as one of its folders.
+- `bunko doc save`, the worktree copies, and `main_copy` are removed.
+
+## Phases
+
+1. **0.8, the library.** The library and its guard; projects recognized from
+   git and recorded in the library; project settings in `bunko.json`;
+   documents in the library from any checkout; `keep` remembering its
+   source; links to the repository as notes; `--move` for 0.7 projects; 0.7's
+   in-repository folder and worktree copying removed; the skill and docs.
+2. **0.9, workspaces.** Named workspaces and their commands; the sidebar's
+   picker, Projects (Documents, Files, Worktrees), Folders, and Documents;
+   credential files hidden; the decision above on servers.
+
+## Open questions
+
+1. Workspaces and servers: one server for all (recommended), or one each?
+2. Experiments: a project's go in its library folder. Should a workspace
+   have its own experiments folder too, for work across projects?
+3. Should a session's first document in a project that's in no workspace
+   offer to add it to one, or leave workspaces entirely to the user?
