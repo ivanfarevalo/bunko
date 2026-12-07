@@ -1,7 +1,7 @@
 # Design: the library, projects, and workspaces
 
-Status: **agreed 2026-12-06** with Ivan, after review; one open question at
-the end. Replaces the in-repo Bunko folder of 0.7.
+Status: **agreed 2026-12-06** with Ivan, after review (settings and "Other
+folders" settled 2026-12-07). Replaces the in-repo Bunko folder of 0.7.
 
 ## Why
 
@@ -93,10 +93,22 @@ The answer is saved in the project's `bunko.json`, so "stands alone" is never
 asked again, and the reply ends with the workspace's link, where it can be
 changed later.
 
-**Settings** for a project live in its `bunko.json`. The scopes become, from
-broadest: the user's settings, the workspace's, folder scopes (a `.bunko/` in
-a folder above the work, such as `~/Resideo/.bunko`, which keep working), and
-the project's. Nothing is read from or written to the repository itself.
+**Settings** live with the documents, never in a repository:
+
+| Level | File | Holds |
+|---|---|---|
+| You | `~/.config/bunko/doc.json` (as today) | the look, general guidelines, where the library is |
+| Workspace | `~/Bunko/workspaces/<name>/bunko.json` | its projects and folders, and settings for everything in it |
+| Project | `~/Bunko/projects/<name>/bunko.json` | which repository it is, its workspace, its layout, kinds, guidelines |
+
+The closest wins: project, then workspace, then you. A project in several
+workspaces takes its settings from its **main workspace**, the one chosen in
+the once-per-project question; the others only list it.
+
+Folder scopes (a `.bunko/` in a folder, such as `~/Resideo/.bunko`) are still
+read, so existing setups keep working, but nothing new is saved in one:
+workspace settings do that job. When a workspace covers such a folder, Bunko
+offers to move its settings into the workspace.
 
 ## Documents
 
@@ -211,9 +223,8 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
    (Documents, Files, Worktrees), Folders, Other folders, and Documents;
    credential files hidden; search skipping heavy folders.
 
-## Open question
+## Decided after review
 
-1. `bunko FOLDER` while your server runs adds the folder to it, as since 0.6.
-   With workspaces, it would show loose under "Other folders" until it's put
-   in a workspace or removed (recommended), or be added to the current
-   workspace.
+- `bunko FOLDER` while your server runs adds the folder to it, as since 0.6;
+  it shows loose under "Other folders" until it's put in a workspace or
+  removed.
