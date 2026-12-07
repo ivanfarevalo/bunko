@@ -6,8 +6,9 @@ import { $, h, notice } from "./dom.js";
 import { formatSize } from "./format.js";
 import { icon } from "./icons.js";
 import { kindOf } from "./kinds.js";
+import { LIBRARY_POLL_MS, loadLibrary } from "./library.js";
 import { AUTO_RELOAD_MAX } from "./limits.js";
-import { baseName, encodePath, homePath, setHome } from "./paths.js";
+import { baseName, encodePath, homePath, isLibrary, setHome } from "./paths.js";
 import { changePlaces, closeStarMenu, closeTagMenu, loadPlaces, toggleSection } from "./places.js";
 import { input, setSearchMode, setupSearch, showFooter, showSearchScope, watchIndexing } from "./search.js";
 import { closeSettings, openSettings } from "./settings-panel.js";
@@ -62,7 +63,7 @@ export function parseHash() {
 
 function withWorkspace(path) {
   const workspaces = state.config?.workspaces;
-  if (!workspaces?.length) return path;
+  if (!workspaces?.length || isLibrary(path)) return path;
   if (!path) return homePath() || path;
   const first = path.split("/", 1)[0];
   return workspaces.some((workspace) => workspace.name === first) ? path : `${workspaces[0].name}/${path}`;
@@ -242,14 +243,17 @@ export async function main() {
     }
   });
   loadPlaces();
+  const library = loadLibrary();
   await loadChildren(homePath());
   // Restored folders may be gone, or belong to a different root on this port.
   await Promise.all([...tree.open].map(loadChildren));
+  await library;
   renderTree();
 
   window.addEventListener("hashchange", () => render());
-  window.addEventListener("focus", refreshOpenFolders);
+  window.addEventListener("focus", () => loadLibrary().then(refreshOpenFolders));
   setInterval(poll, POLL_MS);
+  setInterval(() => !document.hidden && loadLibrary(), LIBRARY_POLL_MS);
   render();
 }
 

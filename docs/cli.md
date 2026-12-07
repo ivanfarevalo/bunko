@@ -36,6 +36,28 @@ tmux or a service); `bunko remove NAME` stops serving one (nothing on disk
 changes); `bunko workspaces` lists them. `--temp` serves a folder only until the
 server stops, for a quick look that leaves nothing saved.
 
+**Your library's projects and workspaces.** Every server also shows the
+projects and workspaces in your Bunko library (`~/Bunko`, see
+[documents.md](documents.md#the-library-projects-workspaces-and-experiments)),
+as sections of the sidebar above Files:
+
+- **the workspace** you last picked (▾ switches), with its own Documents, its
+  Projects, and its other Folders;
+- **Projects**: every project, in a workspace or not. Each has its Documents
+  (its folder in the library) and its Worktrees: the repository's main
+  checkout first, then every other `git worktree`, as they come and go.
+
+The sections are names, not folders, and look like headings; Documents, each
+worktree, and each folder are real files. They live at paths no served folder
+can have: `/#/_projects/<project>/documents/…`,
+`/#/_projects/<project>/worktrees/<worktree>/…`,
+`/#/_workspaces/<workspace>/documents/…`, and
+`/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
+`bunko doc` links point there. Name search covers documents, folders, and each
+repository's main checkout. A project keeps its repository out with
+`bunko doc project PATH --hide-worktrees`; a server keeps the whole library out
+with `--no-library`.
+
 The saved list is `~/.config/bunko/workspaces.json`, readable only by you. A
 running server watches it, which is how `bunko FOLDER` reaches it: only you can
 add folders to your server, and never through its web page.
@@ -53,6 +75,7 @@ Each person on a machine has their own servers.
 | `-b, --bind ADDR` | `127.0.0.1` | Address to listen on. The default keeps it to this machine; a Tailscale IP limits it to the tailnet; `0.0.0.0` opens it to every network. |
 | `--hidden` | off | Also list and serve dotfiles |
 | `--temp` | off | Serve the folders only until the server stops, without saving them |
+| `--no-library` | off | Don't show your library's projects and workspaces, or their repositories |
 | `--name NAME` | from the folder | The workspace's name, for one folder |
 | `--server NAME` | your default server | A named server, with its own port and workspaces |
 | `--public-url URL` | worked out | The address people use to reach this server, for [`bunko link`](#bunko-link). Set it behind a reverse proxy, or when the guess is wrong. |
@@ -152,6 +175,7 @@ Raw files are served at their natural paths. The app and its API live under
 | `/__bunko/api/grep?q=` | Matching lines inside files |
 | `/__bunko/api/thumb?path=` | A JPEG thumbnail, or 404 |
 | `/__bunko/api/probe?path=` | Video frame rate, frame count, duration, and codec, or 404 |
+| `/__bunko/api/library` | The library's projects (documents and worktrees) and workspaces (documents, projects, folders), or 404 with `--no-library` |
 | `/__bunko/api/places` | Your recent files, favorites, and tags. A `POST` with a JSON change updates them; it needs the `X-Bunko-Request: 1` header. |
 | `/__bunko/logout` | Clears the token cookie |
 

@@ -3,7 +3,8 @@
 import { $, copyText, h } from "./dom.js";
 import { formatSize, formatWhen } from "./format.js";
 import { icon } from "./icons.js";
-import { appUrl, baseName, homePath, join, rawUrl, visiblePath } from "./paths.js";
+import { libraryReal } from "./library.js";
+import { appUrl, baseName, homePath, join, libraryRoot, rawUrl, visiblePath } from "./paths.js";
 import { openStarMenu, openTagMenu, renderPlaceActions, renderPlaces } from "./places.js";
 import { state } from "./state.js";
 import { store } from "./store.js";
@@ -12,7 +13,20 @@ export function renderChrome() {
   const { path, stat } = state;
   const crumbs = [h("a", { href: appUrl(homePath()) }, state.config.name)];
   let walked = homePath();
-  for (const part of visiblePath(path).split("/").filter(Boolean)) {
+  let shown = visiblePath(path);
+  const info = libraryRoot(path);
+  if (info) {
+    // A project or workspace is a name, not a folder: its crumb isn't a link.
+    walked = info.root;
+    shown = info.rest;
+    crumbs.push(
+      h("span", { class: "sep" }, "/"),
+      h("span", { class: "crumb-group" }, info.owner),
+      h("span", { class: "sep" }, "/"),
+      h("a", { href: appUrl(info.root), title: info.label }, info.label),
+    );
+  }
+  for (const part of shown.split("/").filter(Boolean)) {
     walked = join(walked, part);
     crumbs.push(h("span", { class: "sep" }, "/"), h("a", { href: appUrl(walked), title: part }, part));
   }
@@ -111,6 +125,8 @@ export function toggleTheme() {
 
 // The path on the server's disk, for "Copy full path".
 function absoluteOf(path) {
+  const real = libraryReal(path);
+  if (real) return real;
   const [name, ...rest] = path.split("/");
   const workspace = state.config.workspaces.find((item) => item.name === name);
   if (!workspace) return path ? `${state.config.root}/${path}` : state.config.root; // a server without workspaces

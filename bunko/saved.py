@@ -76,7 +76,7 @@ def add(server: str, folders: list, temp: bool = False, name: str | None = None)
             continue
         taken = [entry["name"] for entry in entries]
         chosen = name if name and len(folders) == 1 else workspace_name(folder, taken)
-        if chosen in taken or not chosen or chosen.startswith("__") or "/" in chosen:
+        if chosen in taken or not chosen or chosen.startswith("_") or "/" in chosen:
             raise SavedError(f"Choose another name: {chosen!r} is taken or can't be used")
         entry = {"name": chosen, "root": folder}
         if temp:

@@ -320,6 +320,74 @@ kbd {
   direction: rtl;
   text-align: left;
 }
+/* The library's sections: groupings look like headings, not folders */
+.row.group {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.row.group:hover {
+  color: var(--text);
+}
+.row.group > svg.i {
+  width: 14px;
+  height: 14px;
+}
+.row.group .count {
+  color: var(--faint);
+  font-weight: 400;
+}
+#library .where-inline {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+}
+.place-head .title svg.i {
+  width: 13px;
+  height: 13px;
+}
+.pick-workspace {
+  margin-left: auto;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.pick-workspace:hover {
+  background: var(--active);
+  color: var(--text);
+}
+#workspace-menu .pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+#workspace-menu .pick:hover,
+#workspace-menu .pick.sel {
+  background: var(--hover);
+}
+#workspace-menu .pick.sel {
+  font-weight: 600;
+}
+.crumb-group {
+  padding: 2px 5px;
+  color: var(--muted);
+  flex: none;
+}
+#workspace-menu {
+  bottom: auto;
+  width: 240px;
+  padding: 10px;
+}
 .place-row.missing {
   color: var(--faint);
 }

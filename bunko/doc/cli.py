@@ -248,6 +248,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--workspace", metavar="NAME", help="put it in this workspace (started if new)"
     )
     member.add_argument("--alone", action="store_true", help="in no workspace, and don't ask again")
+    shown = project.add_mutually_exclusive_group()
+    shown.add_argument(
+        "--hide-worktrees",
+        action="store_true",
+        help="show only its documents in Bunko, not its repository's checkouts",
+    )
+    shown.add_argument(
+        "--show-worktrees", action="store_true", help="show its repository's checkouts again"
+    )
 
     render = sub.add_parser("render", help="render a page from a JSON spec (for builder scripts)")
     render.add_argument("spec", nargs="?", default="-", help="spec file, or - for standard input")
@@ -611,6 +620,15 @@ def cmd_project(args) -> None:
         out.update({key: value for key, value in joined.items() if key != "project"})
     elif args.alone:
         out["workspace"] = _join(folder, False)["workspace"]
+    if args.hide_worktrees or args.show_worktrees:
+        path = os.path.join(folder, library.FILE)
+        record = library.read(path)
+        if args.hide_worktrees:
+            record["worktrees"] = False
+        else:
+            record.pop("worktrees", None)
+        library.write(path, record)
+    out["worktrees"] = library.read(os.path.join(folder, library.FILE)).get("worktrees", True)
     out["link"] = workspace.link(folder)
     emit(out)
 

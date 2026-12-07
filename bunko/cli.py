@@ -13,6 +13,7 @@ import time
 
 from . import __version__, registry, saved
 from .access import Access, TokenStore, is_loopback
+from .catalog import Catalog, find_library
 from .contents import ContentSearch
 from .index import SearchIndex
 from .media import Prober, Thumbnails
@@ -64,6 +65,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="address to listen on (default: 127.0.0.1, this machine only; 0.0.0.0 for every network)",
     )
     parser.add_argument("--hidden", action="store_true", help="also show and serve dotfiles")
+    parser.add_argument(
+        "--no-library",
+        action="store_true",
+        help="don't show your Bunko library's projects and workspaces (and their repositories)",
+    )
     parser.add_argument(
         "--temp",
         action="store_true",
@@ -240,7 +246,10 @@ def serve(argv, adding: bool = True) -> None:
 
     def record_now():
         served = [(key, root.real) for key, root in handler.root.roots.items()]
-        return registry.register(served, args.hidden, args.bind, port, url, server=name)
+        library = [(key, root.real) for key, root in handler.root.library_roots().items()]
+        return registry.register(
+            served, args.hidden, args.bind, port, url, server=name, library=library
+        )
 
     record = record_now()
     threading.Thread(
@@ -296,7 +305,8 @@ def add_to_running(name: str, record: dict, args) -> None:
 
 
 def watch_saved(name: str, handler, show_hidden: bool, record_now) -> None:
-    """Keep the running server's workspaces in step with its saved list."""
+    """Keep the running server's workspaces in step with its saved list, and its library sections with the
+    library."""
     path = saved.list_path(name)
 
     def stamp():
@@ -306,8 +316,15 @@ def watch_saved(name: str, handler, show_hidden: bool, record_now) -> None:
             return None
 
     seen = stamp()
+    ticks = 0
     while True:
         time.sleep(0.5)
+        ticks += 1
+        catalog = handler.root.catalog
+        if catalog and ticks % 4 == 0 and catalog.refresh():
+            handler.index.built_at = 0
+            handler.index.refresh()
+            record_now()
         now = stamp()
         if now == seen:
             continue
@@ -424,7 +441,11 @@ def build_server(args, folders=None) -> Server:
             if not os.path.isdir(directory):
                 sys.exit("bunko: not a directory: " + directory)
             folders.append((workspace_name(directory, [name for name, _ in folders]), directory))
-    root = Workspaces(folders, args.hidden)
+    library = None if getattr(args, "no_library", False) else find_library()
+    catalog = Catalog(library, args.hidden) if library else None
+    if catalog:
+        catalog.refresh()
+    root = Workspaces(folders, args.hidden, catalog)
     index = SearchIndex(root)
     tokens = TokenStore(args.token_file) if args.token else None
     if tokens and args.new_token:

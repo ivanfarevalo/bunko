@@ -43,6 +43,10 @@ ENV = dict(
     XDG_CACHE_HOME=os.path.join(scratch, "cache"),
     XDG_RUNTIME_DIR=os.path.join(scratch, "run"),
 )
+# An empty library of its own, so your real ~/Bunko doesn't show up; "library" below fills one in.
+os.makedirs(os.path.join(scratch, "config", "bunko"))
+with open(os.path.join(scratch, "config", "bunko", "doc.json"), "w") as out:
+    json.dump({"library": os.path.join(scratch, "library")}, out)
 server = subprocess.Popen(
     [sys.executable, "-m", "bunko", str(port), str(demo), "-b", "127.0.0.1"],
     cwd=repo,
@@ -1270,7 +1274,7 @@ with sync_playwright() as p:
     print("console")
     check("no script errors", not unexpected, unexpected[:5])
 
-    def start_server(*flags):
+    def start_server(*flags, env=None):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             free = probe.getsockname()[1]
@@ -1280,7 +1284,7 @@ with sync_playwright() as p:
             [sys.executable, "-m", "bunko", str(free), str(demo), "-b", "127.0.0.1", *own, *flags],
             cwd=repo,
             stdout=subprocess.DEVNULL,
-            env=ENV,
+            env=env or ENV,
         )
         atexit.register(proc.terminate)
         for _ in range(100):
@@ -1311,8 +1315,8 @@ with sync_playwright() as p:
         "the breadcrumb starts above them", tab.locator("#crumbs a").first.inner_text() == "Bunko"
     )
     check(
-        "they're listed under Workspaces",
-        tab.locator("#files-head .title").inner_text() == "Workspaces",
+        "they're listed under Files",
+        tab.locator("#files-head .title").inner_text() == "Files",
     )
     check(
         "each shows the folder it serves",
@@ -1369,6 +1373,97 @@ with sync_playwright() as p:
         and (notes / "plans" / "week.md").exists(),
     )
     two.close()
+    proc.terminate()
+
+    print("library")
+
+    def git(*args, cwd):
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+        )
+
+    lib_env = dict(ENV, XDG_CONFIG_HOME=os.path.join(scratch, "lib-config"))
+    os.makedirs(os.path.join(scratch, "lib-config", "bunko"))
+    library = pathlib.Path(scratch) / "Bunko"
+    with open(os.path.join(scratch, "lib-config", "bunko", "doc.json"), "w") as out:
+        json.dump({"library": str(library)}, out)
+    app = pathlib.Path(scratch) / "code" / "app"
+    (app / "src").mkdir(parents=True)
+    (app / "src" / "gate.py").write_text("THRESHOLD = 3\n")
+    git("init", "-q", cwd=app)
+    git("add", "-A", cwd=app)
+    git("commit", "-qm", "start", cwd=app)
+    git("worktree", "add", "-q", "-b", "quick", str(app.parent / "app-quick"), cwd=app)
+    (library / "projects" / "app" / "docs").mkdir(parents=True)
+    (library / "projects" / "app" / "bunko.json").write_text(
+        json.dumps({"repo": str(app), "workspace": "team"})
+    )
+    (library / "projects" / "app" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
+    (library / "workspaces" / "team").mkdir(parents=True)
+    (library / "workspaces" / "team" / "bunko.json").write_text(
+        json.dumps({"folders": [str(demo / "docs")]})
+    )
+    proc, url = start_server("--temp", env=lib_env)
+    lib_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    tab = lib_ctx.new_page()
+    tab.goto(url + "/")
+    tab.wait_for_selector("#library .library-section")
+    heads = tab.locator("#library .place-head").all_inner_texts()
+    check(
+        "the workspace and the projects are sections, above Files",
+        [text.split("\n")[0].strip() for text in heads] == ["team", "Projects"]
+        and tab.locator("#files-head").is_visible(),
+        heads,
+    )
+    check(
+        "groupings aren't folders: no folder rows until they open",
+        tab.locator("#library .row.group").count() >= 2
+        and tab.locator("#library a.row[data-path='_projects/app/worktrees/main']").count() == 0,
+    )
+    tab.locator("#library .row.group[data-group='ws:team:projects']").click()
+    tab.locator("#library .row.group[data-group='ws:team:p:app']").click()
+    tab.locator("#library .row.group[data-group='ws:team:p:app:worktrees']").click()
+    trees = tab.locator(
+        "#library .library-section[data-workspace=team] a.row[data-path*='/worktrees/']"
+    ).all_inner_texts()
+    check(
+        "a project shows its documents and worktrees, the main checkout first",
+        [text.split("\n")[0] for text in trees] == ["main", "app-quick"],
+        trees,
+    )
+    tab.locator("#library a.row[data-path='_projects/app/worktrees/main']").first.click()
+    tab.wait_for_selector("#library a.row[data-path='_projects/app/worktrees/main/src']")
+    for _ in range(100):  # not wait_for_function: the app's CSP blocks the eval it needs
+        if tab.locator("#crumbs").inner_text().strip().endswith("main"):
+            break
+        tab.wait_for_timeout(50)
+    check(
+        "a worktree is real files",
+        tab.locator("#crumbs").inner_text().split("/")[-1].strip() == "main"
+        and "gate.py" not in tab.locator("#view").inner_text()
+        and "src" in tab.locator("#view").inner_text(),
+        tab.locator("#crumbs").inner_text(),
+    )
+    tab.goto(url + "/#/_projects/app/documents/docs/plan.html")
+    tab.wait_for_selector(
+        "#library a.row.current[data-path='_projects/app/documents/docs/plan.html']"
+    )
+    crumbs = [part.strip() for part in tab.locator("#crumbs").inner_text().split("/")]
+    check(
+        "a document opens in its project",
+        crumbs[1:] == ["app", "Documents", "docs", "plan.html"],
+        crumbs,
+    )
+    names = tab.evaluate(
+        "fetch('/__bunko/api/list?path=_projects/app/documents').then(r => r.json())"
+        ".then(d => d.entries.map(e => e.name))"
+    )
+    check("a project's bunko.json isn't shown", names == ["docs"], names)
+    snap(tab, "40-library")
+    lib_ctx.close()
     proc.terminate()
 
     print("token sign-in")

@@ -38,6 +38,17 @@ These apply in every mode:
 - **Dotfiles are hidden and refuse to serve**: `.ssh`, `.aws`, `.env`, `.git`,
   and the rest. That includes reaching them through a symlink: a link to
   `~/.ssh` is dropped from listings and returns 404. `--hidden` turns this off.
+- **Credential files are hidden everywhere**, even with `--hidden`:
+  `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ecdsa*`, `id_ed25519*`,
+  and `credentials*.json`. (`*.key` also hides Keynote files saved as a single
+  file.)
+- **Your library shows your repositories.** A server shows the projects in
+  your Bunko library, with each repository's checkouts, to everyone it lets
+  in. Keep a repository out with `bunko doc project PATH --hide-worktrees`, or
+  the whole library with `--no-library`. Because agents write to the library,
+  a project's record can't point the server at just any folder: it shows only
+  real git checkouts, and never your home folder, the filesystem root, or a
+  folder holding either; a workspace's folders follow the same rule.
 - **Paths can't escape** with `..`, encoded slashes, or null bytes.
 - **Search follows the same rules.** Name and content search apply the same
   checks as file requests, so they can't reveal hidden files either.

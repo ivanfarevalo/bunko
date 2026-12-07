@@ -199,6 +199,11 @@ with worktrees. Documents now live in one library outside every repository,
 projects are recognized from git with nothing to set up, and workspaces group
 projects and folders. See [Library design](Library-Design.md).
 
+**0.9.0** (in progress, 2026-12-07): the library in the sidebar. Workspace and
+Projects sections above Files, with each project's Documents and Worktrees (its
+repository's checkouts), named groupings drawn apart from real folders, and
+links into the library from `bunko link` and `bunko doc`.
+
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh
 machine, and on to `bundle`, the Reports sidebar section, and the Claude Code

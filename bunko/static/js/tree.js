@@ -4,7 +4,7 @@ import { API, api } from "./api.js";
 import { $, h, toast } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconFor, kindOf } from "./kinds.js";
-import { appUrl, baseName, homePath, join, parentOf } from "./paths.js";
+import { appUrl, baseName, homePath, isLibrary, join, parentOf } from "./paths.js";
 import { closeDrawer } from "./sidebar.js";
 import { state } from "./state.js";
 import { store } from "./store.js";
@@ -12,6 +12,9 @@ import { store } from "./store.js";
 export const TREE_PAGE = 300; // children drawn per folder before "Show more"
 
 export const tree = { children: new Map(), open: new Set(store.get("open", [])), limit: new Map() };
+
+// The library's sections (library.js) draw and reveal their own folders, with the rows below.
+export const hooks = { render: null, reveal: null };
 
 export async function loadChildren(path) {
   try {
@@ -66,7 +69,7 @@ export function treeRows(dir, depth, rows) {
           },
         },
         chevron,
-        icon(workspace ? "workspace" : iconFor(entry)),
+        icon(workspace ? "folder" : iconFor(entry)),
         h("span", { class: "label" }, entry.name),
         workspace && state.config.manage && h("span", { class: "row-tools" }, stopButton(entry.name)),
       ),
@@ -100,6 +103,7 @@ export function renderTree() {
   const rows = [];
   treeRows(homePath(), 0, rows);
   $("#tree").replaceChildren(...rows);
+  hooks.render?.();
 }
 
 export async function toggleDir(path) {
@@ -117,6 +121,7 @@ export async function toggleDir(path) {
 }
 
 export async function revealInTree(path, isDir, scroll = true) {
+  if (isLibrary(path)) return hooks.reveal?.(path, isDir, scroll);
   const top = homePath();
   const inside = top && path.startsWith(`${top}/`) ? path.slice(top.length + 1) : path;
   const parts = inside.split("/").filter(Boolean);

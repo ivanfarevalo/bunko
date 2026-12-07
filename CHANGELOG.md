@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased (0.9.0)
+
+Your workspaces and projects in the sidebar.
+
+- **Workspaces and Projects sections.** Above Files, like Recent and
+  Favorites: the workspace you last picked (▾ switches), with its Documents,
+  Projects, and Folders; and every project. They're names, drawn as headings;
+  Documents, each worktree, and each folder are real files.
+- **A project's Worktrees:** its repository's main checkout and every other
+  `git worktree`, appearing and going as they're added and removed. Keep a
+  repository out with `bunko doc project PATH --hide-worktrees`, or the whole
+  library with `bunko --no-library`.
+- **Links into the library.** `bunko doc` and `bunko link` links to library
+  documents and repository files now open in any running server.
+- Name and content search cover documents, workspace folders, and each
+  repository's main checkout.
+- **Credential files are hidden everywhere** (`*.pem`, `*.key`, `id_rsa*`,
+  `credentials*.json`, …), even with `--hidden`.
+- The served folders' heading is always **Files** (it said "Workspaces" with
+  several), and their rows use the folder icon.
+- Served folders can't be named with a leading `_`, which the library's paths
+  use.
+
 ## 0.8.0
 
 Your documents in one library, outside every repository.
