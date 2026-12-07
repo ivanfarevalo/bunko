@@ -13,7 +13,7 @@ import os
 import subprocess
 
 from ..storage import config_dir, write_private
-from . import defaults
+from . import defaults, library
 
 FILE = "doc.json"
 OLD_FILE = "report.json"  # the name before 0.4.0; still read, and renamed on the next change
@@ -22,8 +22,8 @@ PROJECT_DIR = ".bunko"
 DEFAULTS = {
     "experiments": None,  # the experiments folder: where new experiments go
     "experiment_layout": "experiment",
-    "home": None,  # a project's documents folder, relative to it (bunko) or anywhere; none: the project itself
-    "layout": "bunko",  # the layout of projects: their Bunko folder's arrangement
+    "library": None,  # the library folder: ~/Bunko by default (see library.locate)
+    "layout": "bunko",  # the layout of a project's (or workspace's) folder in the library
     "theme": "house",
     "style": "house",
     "fonts": "web",
@@ -32,7 +32,22 @@ DEFAULTS = {
     "layouts": defaults.LAYOUTS,
 }
 
-SCALARS = ("experiments", "experiment_layout", "layout", "theme", "style", "fonts", "guidelines")
+SCALARS = (
+    "experiments",
+    "experiment_layout",
+    "layout",
+    "theme",
+    "style",
+    "fonts",
+    "guidelines",
+    "library",
+)
+RECORD = (
+    "repo",
+    "origin",
+    "workspace",
+    "folders",
+)  # what a library bunko.json says about itself, not settings
 OLD_KEYS = {"root": "experiments"}  # names before 0.5, still accepted
 
 
@@ -83,24 +98,22 @@ def worktree_of(path: str) -> tuple[str, str] | None:
 def in_main_checkout(path: str) -> str:
     """The same path in the repository's main checkout, when it's inside a linked worktree.
 
-    A project's .bunko/ and bunko/ folders are git-ignored, so they're kept in the main checkout, where the user
-    looks and where they outlive any worktree. Elsewhere, the path is returned as it is."""
+    Every checkout and worktree of a repository is the same project. Elsewhere, the path is returned as it is."""
     path = os.path.abspath(os.path.expanduser(path))
     pair = worktree_of(path)
     return os.path.join(pair[1], os.path.relpath(path, pair[0])) if pair else path
 
 
-def in_worktree(path: str, pair: tuple[str, str]) -> str | None:
-    """A main-checkout path's copy in the worktree; None when it's not in the main checkout."""
-    tree, main = pair
-    relative = os.path.relpath(path, main)
-    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
-        return None
-    return os.path.normpath(os.path.join(tree, relative))
-
-
 class ConfigError(ValueError):
     """A setting that can't be used, with a message for the user."""
+
+
+def layer_of(path: str) -> dict:
+    """A scope's settings: a .bunko/doc.json, or a library project's or workspace's bunko.json without its record."""
+    data = modernize(read(path))
+    if os.path.basename(path) == library.FILE:
+        data = {key: value for key, value in data.items() if key not in RECORD}
+    return data
 
 
 def settings_file(folder: str) -> str:
@@ -163,17 +176,42 @@ def through_root(path: str, roots: list) -> str:
 
 
 def scope_file(scope: str | None, start: str | None = None) -> str:
-    """The file a change goes to. scope: "user" (or None), "project" (the nearest existing scope at or above the
-    working folder, else that folder), or a folder."""
+    """The file a change goes to. scope: "user" (or None); "project" or "workspace", the library's settings for the
+    project or workspace the working folder belongs to (a new project is recorded first); or a folder: a library
+    project's or workspace's folder, else its .bunko/doc.json, which is never inside a git repository."""
     if scope in (None, "user"):
         return user_path()
+    here = Settings(start)
     if scope == "project":
-        nearest = scope_dirs(start)
-        here = os.path.abspath(start or os.getcwd())
-        return settings_file(nearest[-1]) if nearest else os.path.join(here, PROJECT_DIR, FILE)
+        if here.project:
+            return os.path.join(here.project, library.FILE)
+        top = library.repository_of(in_main_checkout(here.start))
+        if not top or here.library is None:
+            raise ConfigError(
+                "Not in a project. Run from inside one, or record it with `bunko doc project FOLDER`."
+                + (f" {here.library_problem}" if here.library_problem else "")
+            )
+        folder, _ = library.add_project(here.library, in_main_checkout(top))
+        return os.path.join(folder, library.FILE)
+    if scope == "workspace":
+        if not here.workspace:
+            raise ConfigError(
+                "Not in a workspace: add the project to one with `bunko doc workspace add NAME`."
+            )
+        return os.path.join(here.workspace, library.FILE)
     folder = os.path.abspath(os.path.expanduser(scope))
     if not os.path.isdir(folder):
-        raise ConfigError(f"No folder {folder} for --scope; use user, or an existing folder")
+        raise ConfigError(
+            f"No folder {folder} for --scope; use user, project, workspace, or an existing folder"
+        )
+    if os.path.isfile(os.path.join(folder, library.FILE)):
+        return os.path.join(folder, library.FILE)
+    repo = library.repository_of(folder)
+    if repo:
+        raise ConfigError(
+            f"{folder} is in the git repository {repo}, and Bunko writes nothing into repositories: "
+            "use --scope project (its folder in your library), workspace, or user."
+        )
     return settings_file(os.path.join(folder, PROJECT_DIR))
 
 
@@ -181,8 +219,8 @@ def scope_folder(scope: str | None) -> str | None:
     """The folder a scope covers, so settings can be checked as they apply there; None for the user scope."""
     if scope in (None, "user"):
         return None
-    if scope == "project":
-        return os.path.dirname(os.path.dirname(scope_file("project")))
+    if scope in ("project", "workspace"):
+        return os.path.dirname(scope_file(scope))
     return os.path.abspath(os.path.expanduser(scope))
 
 
@@ -235,16 +273,40 @@ def merge(base: dict, override: dict, sources: dict | None = None, source: str =
 
 
 class Settings:
-    """The settings in effect for documents in a folder (by default the working one), and where each came from."""
+    """The settings in effect for documents in a folder (by default the working one), and where each came from.
+
+    Scopes, broadest first: built-in defaults, the user's file, .bunko/doc.json folder scopes at or above the work
+    (above the repository, for a project's documents in the library), the workspace's bunko.json, then the
+    project's."""
 
     def __init__(self, start: str | None = None):
         self.user_file = user_path()
         self.user = modernize(read(self.user_file))
-        start = in_main_checkout(start or os.getcwd())
-        start = through_root(start, self._roots(start))
-        self.start = start
-        self.folders = scope_dirs(start)  # outermost first
-        self.scopes = [(path, modernize(read(path))) for path in scope_files(start)]
+        self.start = os.path.abspath(os.path.expanduser(start or os.getcwd()))
+        try:
+            self.library = library.locate(self.user)
+            self.library_problem = None
+        except library.LibraryError as error:
+            self.library, self.library_problem = None, str(error)
+        mapped = in_main_checkout(self.start)
+        self.project = library.project_for(self.library, mapped) if self.library else None
+        record = library.read(os.path.join(self.project, library.FILE)) if self.project else {}
+        self.repo = record.get("repo")
+        self.workspace = (
+            library.workspace_for(self.library, mapped, self.project) if self.library else None
+        )
+        self.in_repository = bool(library.repository_of(mapped))
+        in_library = self.library and _inside(mapped, self.library)
+        anchor = (
+            (self.repo or mapped) if in_library else mapped
+        )  # a project's folder scopes are above its repo
+        anchor = through_root(anchor, self._roots(anchor))
+        self.folders = scope_dirs(anchor)  # outermost first
+        self.scopes = [(path, layer_of(path)) for path in scope_files(anchor)]
+        for folder in (self.workspace, self.project):
+            if folder:
+                path = os.path.join(folder, library.FILE)
+                self.scopes.append((path, layer_of(path)))
         self.layout_name = None  # set for an experiment or a project, whose layouts differ
         self.sources = {}
         self.data = merge({}, DEFAULTS, self.sources, "built-in")
@@ -254,7 +316,7 @@ class Settings:
     def _roots(self, start: str | None) -> list:
         """The configured roots that could hold start: the user's, and any set by a scope above it."""
         roots = []
-        layers = [("", self.user)] + [(path, modernize(read(path))) for path in scope_files(start)]
+        layers = [("", self.user)] + [(path, layer_of(path)) for path in scope_files(start)]
         for source, layer in layers:
             root = layer.get("experiments")
             if not root:
@@ -274,20 +336,13 @@ class Settings:
 
     @property
     def scope_dirs(self) -> list:
-        """The .bunko folders that apply, closest first."""
-        return self.folders[::-1]
-
-    @property
-    def project(self) -> str | None:
-        """The closest folder at or above this one marked as a project ("project": true in its own settings)."""
-        for path, layer in reversed(self.scopes):
-            if layer.get("project"):
-                return os.path.dirname(os.path.dirname(path))
-        return None
+        """The folders whose themes/ and styles/ apply, closest first: the project's and workspace's in the
+        library, then .bunko folders."""
+        return [folder for folder in (self.project, self.workspace) if folder] + self.folders[::-1]
 
     def folder_setting(self, key: str) -> str | None:
         """A setting that names a folder, absolute; a relative one is relative to the folder of the scope that set
-        it, or to home when it comes from the user's own settings."""
+        it (a library project or workspace, or the folder above a .bunko), or to home for the user's own."""
         value = self.data.get(key)
         if not value:
             return None
@@ -295,7 +350,9 @@ class Settings:
         if os.path.isabs(value):
             return os.path.normpath(value)
         source = self.sources.get(key, "")
-        if os.path.basename(os.path.dirname(source)) == PROJECT_DIR:
+        if os.path.basename(source) == library.FILE:
+            base = os.path.dirname(source)
+        elif os.path.basename(os.path.dirname(source)) == PROJECT_DIR:
             base = os.path.dirname(os.path.dirname(source))
         else:
             base = os.path.expanduser("~")
@@ -303,14 +360,12 @@ class Settings:
 
     @property
     def experiments(self) -> str | None:
-        """The experiments folder, absolute."""
+        """The experiments folder, absolute. One set only in the user's own settings doesn't reach projects,
+        repositories, or workspaces: they choose their own."""
+        own = self.project or self.workspace or self.in_repository
+        if own and self.sources.get("experiments") == self.user_file:
+            return None
         return self.folder_setting("experiments")
-
-    @property
-    def home(self) -> str | None:
-        """The project's documents folder (its bunko/, or one outside it), absolute; None when documents go in the
-        project folder itself, as projects set up before 0.7 do."""
-        return self.folder_setting("home") if self.project else None
 
     def kind(self, name: str) -> dict:
         kind = self.data["kinds"].get(name)
@@ -354,14 +409,9 @@ def update(change, scope: str | None = None) -> str:
     path = scope_file(scope)
     data = modernize(read(path))
     change(data)
-    folder = os.path.dirname(path)
-    if folder != config_dir() and not os.path.isdir(folder):
-        # A new .bunko/ keeps its settings out of git from the start; delete the .gitignore to share them.
-        os.makedirs(folder)
-        with open(os.path.join(folder, ".gitignore"), "w", encoding="utf-8") as out:
-            out.write(
-                "# Bunko's settings for this folder: kept out of git. Delete this file to share them.\n*\n"
-            )
+    if os.path.basename(path) == library.FILE:
+        library.write(path, data)
+        return path
     target = os.path.join(os.path.dirname(path), FILE)  # an older report.json moves to doc.json
     write(target, data, private=os.path.dirname(target) == config_dir())
     if target != path:

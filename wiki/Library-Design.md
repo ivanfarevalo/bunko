@@ -136,10 +136,10 @@ offers to move its settings into the workspace.
 A workspace is a saved list in the library (`workspaces/<name>/bunko.json`):
 
 ```bash
-bunko workspace new resideo
-bunko workspace add resideo ~/Resideo/rvp-analytics ~/Resideo/mltk   # projects
-bunko workspace add resideo /mnt/data/resideo/iarevalo-experiments   # a folder
-bunko workspace remove resideo ~/Resideo/mltk                        # the list only
+bunko doc workspace new resideo
+bunko doc workspace add resideo ~/Resideo/rvp-analytics ~/Resideo/mltk   # projects
+bunko doc workspace add resideo /mnt/data/resideo/iarevalo-experiments   # a folder
+bunko doc workspace remove resideo ~/Resideo/mltk                        # the list only
 ```
 
 **A project belongs to one workspace at most.** Related work shares a
@@ -229,6 +229,12 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
   removed.
 - A project is in one workspace at most (2026-12-07), so there's no question
   of whose settings apply.
+- While building 0.8: folder settings (a `.bunko/doc.json`) can still be
+  changed outside repositories, since the problem was only ever writing into
+  repositories; the workspace commands are `bunko doc workspace …` until 0.9
+  settles the names of today's served folders; an experiments folder in the
+  user's own settings covers only work outside projects, repositories, and
+  workspaces.
 - The library's guard names the repository it found. Found while checking:
   `~` itself was a git repository with no commits (a stray `uv init` from
   2025-11-02), which made every folder in it look like part of a repository.

@@ -170,24 +170,24 @@ README_EXPERIMENT = """# {name}
 (Repositories and commits.)
 """
 
-README_BUNKO = """# Bunko
+README_BUNKO = """# {name}
 
-Bunko's folder for this project: documents, notes, and experiments, kept out of git (this folder
-ignores itself). To keep one in the repo, ask, or run `bunko doc keep FILE --to FOLDER`.
+Bunko's folder for this project, in your library: its documents, notes, and experiments. Nothing here is in
+the project's repository. To keep a document there, ask, or run `bunko doc keep FILE --to FOLDER`.
 
-- `docs/`: documents about the project; `docs/build/` rebuilds them, `docs/data/` holds their files.
+- `docs/`: documents; `docs/build/` rebuilds them, `docs/data/` holds their files.
 - `notes/`: write-ups, plans, and working notes.
-- `experiments/`: one dated folder per experiment, with its own code, runs, and report.
+- `experiments/`: one dated folder per experiment, made with the first one.
 """
 
 LAYOUTS = {
     "bunko": {
-        "description": "Bunko's own folder in a project (bunko/, git-ignored): docs, notes, and experiments.",
-        "guidelines": "Documents about the project go in docs/, plans and working notes in notes/, and each "
-        "experiment in experiments/<date>_<slug>/. Nothing here is in git; when the user wants something in the "
-        "repo, copy it there with bunko doc keep, after asking.",
+        "description": "A project's or workspace's folder in the library: documents, notes, and experiments.",
+        "guidelines": "Documents go in docs/, plans and working notes in notes/, and experiments in their dated "
+        "folders. Nothing here is in the repository; when the user wants a document there, copy it with "
+        "bunko doc keep, after asking.",
         "folder": "{slug}",
-        "subdirs": ["docs", "docs/build", "docs/data", "notes", "experiments"],
+        "subdirs": ["docs", "docs/build", "docs/data", "notes"],
         "files": {"README.md": README_BUNKO},
         "places": {"write-up": "notes", "*": "docs"},
         "builders": "docs/build",

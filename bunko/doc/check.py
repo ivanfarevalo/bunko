@@ -142,6 +142,17 @@ def _resource(folder: str, tag: str, attribute: str, value: str, line: int) -> l
         return []
     target = os.path.normpath(os.path.join(folder, unquote(url.path)))
     if url.path and not os.path.exists(target):
+        if (
+            tag == "a"
+        ):  # a link to another document may be elsewhere, or not written yet: worth a look
+            return [
+                _problem(
+                    "warning",
+                    line,
+                    f"Link to {value!r}, which isn't there ({target}). Fix the path if it's wrong; never copy "
+                    "files in just to make it resolve.",
+                )
+            ]
         return [
             _problem(
                 "error",
