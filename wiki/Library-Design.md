@@ -101,9 +101,7 @@ changed later.
 | Workspace | `~/Bunko/workspaces/<name>/bunko.json` | its projects and folders, and settings for everything in it |
 | Project | `~/Bunko/projects/<name>/bunko.json` | which repository it is, its workspace, its layout, kinds, guidelines |
 
-The closest wins: project, then workspace, then you. A project in several
-workspaces takes its settings from its **main workspace**, the one chosen in
-the once-per-project question; the others only list it.
+The closest wins: project, then workspace, then you.
 
 Folder scopes (a `.bunko/` in a folder, such as `~/Resideo/.bunko`) are still
 read, so existing setups keep working, but nothing new is saved in one:
@@ -144,9 +142,10 @@ bunko workspace add resideo /mnt/data/resideo/iarevalo-experiments   # a folder
 bunko workspace remove resideo ~/Resideo/mltk                        # the list only
 ```
 
-A project can be in several workspaces; its documents stay in one place.
-`/bunko` asks which workspace a cross-project document belongs to, and
-documents about one project go to the project.
+**A project belongs to one workspace at most.** Related work shares a
+workspace, and nothing foreseen needs a project in two; adding it to another
+moves it. Documents about one project go to the project, those about several
+to their workspace.
 
 ### In the browser
 
@@ -228,3 +227,8 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
 - `bunko FOLDER` while your server runs adds the folder to it, as since 0.6;
   it shows loose under "Other folders" until it's put in a workspace or
   removed.
+- A project is in one workspace at most (2026-12-07), so there's no question
+  of whose settings apply.
+- The library's guard names the repository it found. Found while checking:
+  `~` itself was a git repository with no commits (a stray `uv init` from
+  2025-11-02), which made every folder in it look like part of a repository.
