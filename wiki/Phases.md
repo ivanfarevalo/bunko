@@ -193,6 +193,11 @@ always in the main checkout; keeping something in the repo is opt-in
 (`bunko doc keep`).
 **0.7.1** (2026-12-05): `bunko link --server NAME`, and `BUNKO_SERVER` honored
 by `bunko link` and `bunko doc` links, so a script's own server gives its links.
+**0.8.0** (2026-12-07): using 0.7 from agent worktrees showed that
+git-ignored documents inside a repository get copied, duplicated, and lost
+with worktrees. Documents now live in one library outside every repository,
+projects are recognized from git with nothing to set up, and workspaces group
+projects and folders. See [Library design](Library-Design.md).
 
 **Next.** Set up Resideo reports with the overlay player
 (a folder-scoped theme and guideline), test the new-user path on a fresh

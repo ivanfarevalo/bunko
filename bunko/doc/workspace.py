@@ -1,15 +1,17 @@
 """Where a document goes, and what's already there.
 
-Documents belong to the closest experiment or project above the working folder, found the way git finds a repo:
-- a project is a folder marked as one ("project": true in its .bunko/doc.json), such as a repo;
+Documents belong to the closest experiment or project to the working folder:
+- a project is usually a git repository; its documents live in its folder in the library (see library.py), the
+  same folder from every checkout and worktree of it, and the repository itself is never written to;
 - an experiment is a folder in an experiments folder (the "experiments" setting), such as a dated study.
-Whichever is closer wins, so an experiment inside a project's experiments folder gets the experiment's documents.
+Whichever is closer wins, so an experiment in a project's experiments folder gets the experiment's documents.
+A workspace's own documents (about several of its projects) live in its folder in the library.
 """
 
 from __future__ import annotations
 
 import datetime
-import filecmp
+import difflib
 import json
 import os
 import re
@@ -18,7 +20,8 @@ import subprocess
 from html import escape, unescape
 
 from .. import registry
-from .config import PROJECT_DIR, ConfigError, Settings, in_main_checkout, in_worktree, worktree_of
+from . import library
+from .config import ConfigError, Settings, in_main_checkout
 from .themes import THEME_BLOCK, UNMARKED_BLOCK, Theme, slugify
 
 META = re.compile(r'<meta\s+name="bunko:(\w+)"\s+content="([^"]*)"', re.I)
@@ -61,33 +64,65 @@ def experiment_of(settings: Settings, path: str) -> str | None:
 
 
 def current(cwd: str | None = None):
-    """(folder, "experiment" or "project") for the closest one at or above the working folder, or None."""
+    """(folder, "experiment", "project", or "workspace") for the closest one to the working folder, or None. A
+    project counts from anywhere in its repository (any checkout) or its library folder."""
     settings = Settings(cwd)
+    here = os.path.realpath(in_main_checkout(settings.start))
     found = []
     if settings.project:
-        found.append((settings.project, "project"))
+        inside = _inside(os.path.abspath(settings.start), settings.project)
+        found.append(
+            (settings.project, "project", settings.project if inside else settings.repo or "")
+        )
+    elif settings.workspace and settings.library and _inside(settings.start, settings.workspace):
+        found.append((settings.workspace, "workspace", settings.workspace))
     experiment = experiment_of(settings, settings.start)
     if experiment:
-        found.append((experiment, "experiment"))
-    return max(found, key=lambda item: len(os.path.realpath(item[0]))) if found else None
+        found.append((experiment, "experiment", experiment))
+    found = [
+        item for item in found if item[2] and _inside(here, os.path.realpath(item[2]))
+    ] or found
+    if not found:
+        return None
+    best = max(found, key=lambda item: len(os.path.realpath(item[2])))
+    return best[0], best[1]
 
 
-def resolve(settings: Settings, experiment: str | None = None, folder: str | None = None, cwd=None):
-    """(path, exists, "experiment" or "project") for a named experiment, a folder given by path, or the closest
-    one to the working folder; (None, False, None) when there's none."""
+def resolve(
+    settings: Settings,
+    experiment: str | None = None,
+    folder: str | None = None,
+    cwd=None,
+    workspace: str | None = None,
+    record: bool = False,
+):
+    """(path, exists, "experiment", "project", or "workspace") for a named experiment or workspace, a folder given
+    by path, or the closest one to the working folder; (None, False, None) when there's none. With record, a git
+    repository that isn't a project yet is recorded as one, so its documents have a home."""
+    if workspace is not None:
+        if not settings.library:
+            raise ConfigError(settings.library_problem or "No library.")
+        path = library.workspace_folder(settings.library, workspace)
+        if not os.path.isfile(os.path.join(path, library.FILE)):
+            raise ConfigError(
+                f"No workspace named {workspace!r}. Start one with `bunko doc workspace new {workspace}`."
+            )
+        return path, True, "workspace"
     if folder is not None:
         path = os.path.abspath(os.path.expanduser(folder))
-        marked = Settings(path).project
-        if marked and os.path.realpath(marked) == os.path.realpath(path):
-            return path, True, "project"
+        if settings.library:
+            for kind, what in ((library.PROJECTS, "project"), (library.WORKSPACES, "workspace")):
+                inside = library.in_library(settings.library, path, kind)
+                if inside and inside == path:
+                    return path, True, what
         return path, os.path.isdir(path), "experiment"
     if experiment is not None:
         if os.sep in experiment or os.path.isdir(os.path.expanduser(experiment)):
             return resolve(settings, folder=experiment)
         if not settings.experiments:
             raise ConfigError(
-                "No experiments folder is set. Set one with `bunko doc config set experiments FOLDER`, "
-                "or work in a project (`bunko doc project`)."
+                "No experiments folder is set here. Ask the user where experiments should go (`bunko doc where` "
+                "suggests one), then save it: `bunko doc config set experiments FOLDER --scope project`."
             )
         existing = match(settings, experiment)
         if existing:
@@ -96,7 +131,13 @@ def resolve(settings: Settings, experiment: str | None = None, folder: str | Non
         path = os.path.join(settings.experiments, folder_name(layout["folder"], experiment))
         return path, os.path.isdir(path), "experiment"
     found = current(cwd)
-    return (found[0], True, found[1]) if found else (None, False, None)
+    if found:
+        return found[0], True, found[1]
+    repo = git_root(cwd or os.getcwd())
+    if record and repo and settings.library:
+        path, _ = library.add_project(settings.library, repo)
+        return path, False, "project"
+    return None, False, None
 
 
 def match(settings: Settings, name: str) -> str | None:
@@ -116,21 +157,6 @@ def match(settings: Settings, name: str) -> str | None:
     return None
 
 
-PLACES = (
-    "docs",
-    "doc",
-    "wiki",
-    "notes",
-    "reports",
-    "report",
-    "experiments",
-    "results",
-    "specs",
-    "papers",
-)
-GUIDES = ("README.md", "README.rst", "README", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md")
-
-
 def git_root(path: str) -> str | None:
     """The top folder of the git repository holding path, if any."""
     try:
@@ -143,194 +169,133 @@ def git_root(path: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     top = done.stdout.strip()
-    return (
-        in_main_checkout(top) if done.returncode == 0 and top else None
-    )  # a worktree's main checkout
+    if done.returncode != 0 or not top:
+        return None
+    return os.path.realpath(
+        in_main_checkout(top)
+    )  # a worktree's main checkout: one project for all
 
 
 def where(folder: str) -> dict:
-    """What Bunko knows about a place, for deciding whether it needs setting up.
+    """What Bunko knows about the work in a folder: its project (or that it's new), workspace, and experiments.
 
-    how: what gives documents for work here a home:
-    - "project" or "experiment": the folder is inside one, and that's settled;
-    - "workspace": a folder scope above sets an experiments folder for everything under it, as a folder of many
-      repos can. A repo there may want its own setup, so this counts as settled only once the user chose to keep
-      it for that place (`bunko doc follow`).
-    An experiments folder set only in the user's own settings covers what's inside it, not every repo.
-    covered: settled, so there's nothing to ask.
+    ask_workspace: the project hasn't been asked which workspace it belongs to (an answer of none is kept too).
+    suggested_experiments: where experiments would go, when none is set for this project or workspace.
     """
     folder = os.path.abspath(os.path.expanduser(folder))
     settings = Settings(folder)
-    found = current(folder)
-    how = found[1] if found else None
-    source = settings.sources.get("experiments", "")
-    above = None
-    if (
-        how is None
-        and settings.experiments
-        and os.path.basename(os.path.dirname(source)) == PROJECT_DIR
-    ):
-        how = "workspace"
-        above = os.path.dirname(os.path.dirname(source))
     repo = git_root(folder)
-    base = repo or folder
-    followed = [os.path.abspath(path) for path in settings.user.get("follow", [])]
-    covered = how in ("project", "experiment") or (how == "workspace" and base in followed)
+    project = settings.project
+    if not project and repo and settings.library:
+        project = library.find(
+            settings.library, repo
+        )  # a repository that moved is found by its remote
+        if project:
+            settings = Settings(folder)
+    found = current(folder)
+    record = library.read(os.path.join(project, library.FILE)) if project else {}
+    names = (
+        [name for name, _folder, _record in library.workspaces(settings.library)]
+        if settings.library
+        else []
+    )
+    own = settings.project or settings.workspace
     return {
         "folder": folder,
-        "covered": covered,
-        "how": how,
-        "above": above,
+        "in": found[1] if found else ("project" if repo else None),
         "at": found[0] if found else None,
-        "home": settings.home if how == "project" else None,
-        "experiments": settings.experiments,
         "repo": repo,
-        "suggested_project": base,
-        "existing": [name for name in PLACES if os.path.isdir(os.path.join(base, name))],
-        "guides": [name for name in GUIDES if os.path.isfile(os.path.join(base, name))],
+        "project": project,
+        "new_project": bool(repo and not project),
+        "library": settings.library,
+        "library_problem": settings.library_problem,
+        "workspace": os.path.basename(settings.workspace) if settings.workspace else None,
+        "ask_workspace": bool(project or repo) and "workspace" not in record,
+        "workspaces": names,
+        "experiments": settings.experiments,
+        "suggested_experiments": None
+        if settings.experiments or not own
+        else os.path.join(own, "experiments"),
         "personal_settings": bool(settings.user),
         "scopes": [path for path, _ in settings.scopes],
     }
 
 
-def ignore_itself(folder: str) -> None:
-    """Make a folder git ignores entirely, without touching the repository's own .gitignore."""
-    os.makedirs(folder, exist_ok=True)
-    marker = os.path.join(folder, ".gitignore")
-    if not os.path.exists(marker):
-        with open(marker, "w", encoding="utf-8") as out:
-            out.write("# Bunko's folder: kept out of git. Delete this file to track it.\n*\n")
+KEPT = re.compile(r'<meta\s+name="bunko:kept-from"\s+content="([^"]*)"\s*/?>\n?', re.I)
 
 
-def keep(path: str, to: str, project: str | None = None) -> dict:
-    """Copy a document (with its files) or a folder from Bunko's folder into the repository, where git sees it.
-    From a worktree, it goes into the worktree, to be committed with the rest of its work. Nothing is moved or
-    overwritten."""
-    path = os.path.abspath(path)
-    source = path if os.path.exists(path) else in_main_checkout(path)
+def _with_source(text: str, source: str) -> str:
+    """A kept copy's page, recording the library document it came from."""
+    tag = f'<meta name="bunko:kept-from" content="{escape(source)}">\n'
+    text = KEPT.sub("", text)
+    head = re.search(r"<head[^>]*>\n?", text, re.I)
+    at = head.end() if head else 0
+    return text[:at] + tag + text[at:]
+
+
+def kept_from(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            found = KEPT.search(handle.read(HEAD_BYTES))
+    except OSError:
+        return None
+    return unescape(found.group(1)) if found else None
+
+
+def keep(path: str, to: str, cwd: str | None = None) -> dict:
+    """Copy a document (with its data folder) or a folder from the library into the project's repository, where git
+    tracks it like code. From a worktree it goes into that worktree, to be committed with its work. A kept page
+    records where it came from, so keeping it again refreshes the copy; anything else already there is left
+    alone."""
+    source = os.path.abspath(os.path.expanduser(path))
     if not os.path.exists(source):
-        raise ConfigError(f"No such file or folder: {path}")
-    root = project or Settings(os.path.dirname(source)).project or git_root(source)
-    if not root:
-        raise ConfigError("Not in a project: pass --project FOLDER")
-    pair = worktree_of(path) or worktree_of(os.getcwd())
-    if pair and os.path.realpath(root) == os.path.realpath(pair[1]):
-        root = pair[0]
-    target = to if os.path.isabs(to) else os.path.join(root, to)
+        raise ConfigError(f"No such file or folder: {source}")
+    settings = Settings(os.path.dirname(source) if os.path.isfile(source) else source)
+    if not settings.repo:
+        raise ConfigError(
+            f"{source} isn't in a project's folder in the library, so there's no repository to keep it in."
+        )
+    checkout = settings.repo
+    top = library.repository_of(cwd or os.getcwd())
+    if top and os.path.realpath(in_main_checkout(top)) == os.path.realpath(settings.repo):
+        checkout = top  # the session's own checkout, a worktree say
+    target = to if os.path.isabs(to) else os.path.join(checkout, to)
     dest = os.path.join(target, os.path.basename(source.rstrip(os.sep)))
-    if os.path.exists(dest):
-        raise ConfigError(f"Already there, left as it is: {dest}")
-    copied = [dest]
+    page = os.path.isfile(source) and source.endswith((".html", ".htm"))
+    refresh = os.path.exists(dest)
+    if refresh and not (page and kept_from(dest) == source):
+        raise ConfigError(f"Already there, and not a copy of {source}: left as it is: {dest}")
     os.makedirs(target, exist_ok=True)
+    result = {"kept": [dest], "checkout": checkout, "refreshed": refresh}
     if os.path.isdir(source):
         shutil.copytree(source, dest)
-    else:
+        return result
+    if not page:
         shutil.copy2(source, dest)
-        files = os.path.join(
-            os.path.dirname(source), "data", stem(source)
-        )  # its images and data, linked relatively
-        if source.endswith((".html", ".htm")) and os.path.isdir(files):
-            beside = os.path.join(target, "data", stem(source))
-            if not os.path.exists(beside):
-                shutil.copytree(files, beside)
-                copied.append(beside)
-    return {"kept": copied, "project": root}
-
-
-def document_files(document: str) -> list:
-    """A document's own data folder and builder script, wherever its layout puts them."""
-    found = current(os.path.dirname(document))
-    if not found:
-        return []
-    folder, what = found
-    settings = at(folder, what)
-    base = (settings.home if what == "project" else None) or folder
-    return [data_path(settings, base, document), builder_path(settings, base, document)]
-
-
-def _copy(source: str, dest: str, report: dict) -> None:
-    """Copy one file if it changed. A destination changed since the source was copied from it is left alone."""
-    if os.path.exists(dest):
-        if filecmp.cmp(source, dest, shallow=False):
-            report["unchanged"] += 1
-            return
-        if os.path.getmtime(dest) > os.path.getmtime(source):
-            report["conflicts"].append(dest)
-            return
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    shutil.copy2(source, dest)
-    report["saved"].append(dest)
-
-
-def save(paths: list) -> dict:
-    """Copy documents (with their data folders and builders) or folders an agent made in its worktree's Bunko
-    folder to the same place in the main checkout. Only what changed is copied, nothing is deleted, and
-    nothing else in the main checkout is touched. Outside a worktree there's nothing to do."""
-    report = {"saved": [], "unchanged": 0, "conflicts": [], "not_in_a_worktree": []}
-    for given in paths:
-        path = os.path.abspath(os.path.expanduser(given))
-        pair = worktree_of(path)
-        if not pair:
-            report["not_in_a_worktree"].append(path)
-            continue
-        main = in_main_checkout(path)
-        settings = Settings(os.path.dirname(main))
-        allowed = [folder for folder in (settings.home, settings.experiments) if folder]
-        if not any(_inside(main, folder) for folder in allowed):
-            raise ConfigError(
-                f"{path} isn't in a Bunko folder or experiments folder; to put it in the repo, commit it in the "
-                "worktree, or use bunko doc keep."
-            )
-        if not os.path.exists(path):
-            raise ConfigError(f"No such file or folder: {path}")
-        items = [(path, main)]
-        if os.path.isfile(path) and path.endswith((".html", ".htm")):
-            for extra in document_files(main):
-                copy = in_worktree(extra, pair)
-                if copy and os.path.exists(copy):
-                    items.append((copy, extra))
-        for source, dest in items:
-            if os.path.isdir(source):
-                for top, _dirs, files in os.walk(source):
-                    for name in files:
-                        file = os.path.join(top, name)
-                        _copy(file, os.path.join(dest, os.path.relpath(file, source)), report)
-            else:
-                _copy(source, dest, report)
-    if report["conflicts"]:
-        report["note"] = (
-            "These changed in the main checkout since the worktree's copy was made, so they were left alone: "
-            "compare the two, then copy by hand or update the worktree's copy."
+        return result
+    with open(source, encoding="utf-8") as handle:
+        text = _with_source(handle.read(), source)
+    before = ""
+    if refresh:
+        with open(dest, encoding="utf-8") as handle:
+            before = handle.read()
+        diff = list(difflib.unified_diff(before.splitlines(), text.splitlines(), lineterm="", n=0))
+        result["changed"] = text != before
+        result["lines_added"] = sum(
+            1 for line in diff if line.startswith("+") and not line.startswith("+++")
         )
-    return report
-
-
-def _to_worktree(result: dict, pair: tuple[str, str]) -> None:
-    """Give an agent in a worktree its own copy of the document to edit (its file tools can't write into the
-    main checkout), and point the result at it. The main checkout keeps the copy the link shows."""
-    home = result.get("home")
-    if home and in_worktree(home, pair):
-        ignore_itself(in_worktree(home, pair))  # the worktree's Bunko folder stays out of git too
-    for key in ("document", "data", "builder"):
-        main = result.get(key)
-        copy = in_worktree(main, pair) if main else None
-        if not copy:
-            continue
-        if os.path.exists(main) and not os.path.exists(copy):
-            os.makedirs(os.path.dirname(copy), exist_ok=True)
-            (shutil.copytree if os.path.isdir(main) else shutil.copy2)(main, copy)
-        result[key] = copy
-        if key == "document":
-            result["main_copy"] = main
-    files = []
-    for main in result["files_created"]:
-        copy = in_worktree(main, pair)
-        if copy and not os.path.exists(copy):
-            os.makedirs(os.path.dirname(copy), exist_ok=True)
-            shutil.copy2(main, copy)
-        files.append(copy or main)
-    result["files_created"] = files
-    result["worktree"] = pair[0]
+        result["lines_removed"] = sum(
+            1 for line in diff if line.startswith("-") and not line.startswith("---")
+        )
+    if text != before:
+        with open(dest, "w", encoding="utf-8") as out:
+            out.write(text)
+    files = data_path(at(settings.project, "project"), settings.project, source)
+    if os.path.isdir(files):  # its images and data, linked relatively from beside it
+        beside = os.path.join(target, "data", stem(source))
+        shutil.copytree(files, beside, dirs_exist_ok=True)
+        result["kept"].append(beside)
+    return result
 
 
 def at(path: str, what: str) -> Settings:
@@ -417,29 +382,27 @@ def new(
     experiment: str | None = None,
     folder: str | None = None,
     cwd: str | None = None,
+    workspace: str | None = None,
 ) -> dict:
-    """Find or create the experiment (or find the project) and the document file. Never overwrites a document."""
-    path, exists, what = resolve(settings, experiment, folder, cwd)
+    """Find or create the experiment (or find the project or workspace) and the document file. A repository that
+    isn't a project yet is recorded as one. Never overwrites a document."""
+    path, exists, what = resolve(settings, experiment, folder, cwd, workspace, record=True)
     if path is None:
         where = settings.experiments
         raise ConfigError(
-            "Not inside an experiment or a project. "
+            "Not in a project or an experiment. "
             + (f"Pass --experiment NAME to find or start one in {where}, " if where else "")
-            + "pass --in FOLDER, or set this folder up as a project with `bunko doc project`."
+            + "pass --in FOLDER or --workspace NAME, or record this folder as a project with `bunko doc project`."
+            + (f" {settings.library_problem}" if settings.library_problem else "")
         )
     settings = at(path, what)
     definition = settings.kind(kind)
-    created = [] if exists else create(settings, path)
-    home = settings.home if what == "project" else None
-    if home and not os.path.isdir(home):  # the project's Bunko folder, made on first use
-        ignore_itself(home)
-        created += create(settings, home)
-    base = home or path  # a project with a Bunko folder keeps its documents there, not in the repo
-    document = document_path(settings, base, kind, title)
+    created = [] if exists and what != "project" else create(settings, path)
+    document = document_path(settings, path, kind, title)
+    record = library.read(os.path.join(path, library.FILE)) if what == "project" else {}
     result = {
         "in": what,
         "folder": path,
-        "home": home,
         "created": not exists,
         "files_created": created,
         "layout": settings.layout_name,
@@ -449,24 +412,33 @@ def new(
         "audience": definition.get("audience", ""),
         "guidelines": settings.guidelines(kind),
         "theme": definition.get("theme") or settings.data["theme"],
-        "data": data_path(settings, base, document),
-        "builder": builder_path(settings, base, document) if definition.get("builder") else None,
+        "data": data_path(settings, path, document),
+        "builder": builder_path(settings, path, document) if definition.get("builder") else None,
     }
+    if what == "project":
+        result["repo"] = record.get("repo")
+        result["new_project"] = not exists
+        result["ask_workspace"] = "workspace" not in record
     if not result["existed"]:
         os.makedirs(os.path.dirname(document), exist_ok=True)
-        spec = scaffold(settings, kind, title, path, result["builder"])
+        code = settings.repo if what == "project" else path
+        spec = scaffold(settings, kind, title, path, result["builder"], code)
         with open(document, "w", encoding="utf-8") as out:
             out.write(Theme(result["theme"], settings).render(spec))
         if result["builder"] and not os.path.exists(result["builder"]):
-            write_builder(result["builder"], document, spec, base)
+            write_builder(result["builder"], document, spec, path)
     result["link"] = link(document)
-    pair = worktree_of(cwd or os.getcwd())
-    if pair and in_worktree(document, pair):
-        _to_worktree(result, pair)
     return result
 
 
-def scaffold(settings: Settings, kind: str, title: str, folder: str, builder: str | None) -> dict:
+def scaffold(
+    settings: Settings,
+    kind: str,
+    title: str,
+    folder: str,
+    builder: str | None,
+    code: str | None = None,
+) -> dict:
     definition = settings.kind(kind)
     created = today().isoformat()
     name = os.path.basename(folder)
@@ -485,15 +457,17 @@ def scaffold(settings: Settings, kind: str, title: str, folder: str, builder: st
             "created": created,
             "updated": created,
         },
-        "provenance": provenance(folder, builder, created),
+        "provenance": provenance(folder, builder, created, code),
     }
 
 
-def provenance(folder: str, builder: str | None, created: str) -> dict:
+def provenance(folder: str, builder: str | None, created: str, code: str | None = None) -> dict:
     facts = {"Created": created, "Folder": folder}
+    if code and code != folder:
+        facts["Repository"] = code
     if builder:
         facts["Rebuild with"] = f"python3 {os.path.relpath(builder, folder)}  (from that folder)"
-    commit = git_commit(folder)
+    commit = git_commit(code or folder)
     if commit:
         facts["Code at"] = commit
     return facts

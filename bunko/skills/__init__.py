@@ -109,7 +109,8 @@ Bunko is two things:
                   `bunko 8099 ~/notes`.
 
   A writer, for AI agents.  /bunko in Claude Code or Codex writes your work up as an HTML
-                  document, saves it in your folders, and hands you a link that opens it in Bunko.
+                  document, saves it in your library (~/Bunko, a folder per project, outside your
+                  repositories), and hands you a link that opens it in Bunko.
 
 Try, in Claude Code or Codex:
   /bunko status update on this week's work, for my manager
@@ -117,13 +118,15 @@ Try, in Claude Code or Codex:
   /bunko explain the algorithms in this pipeline from first principles
   /bunko results of today's experiment, with plots
 
-The first /bunko asks three things: where documents go, the folder layout, and the look.
+The first /bunko asks one thing: the default look, or your own. Projects are found from git.
 After that, change anything by asking Claude:
   style          colors and fonts               "make a style from our brand deck" (tell it, or show it:
                                                 a PDF, a website, an image)
   theme          the page's structure           "use the one-column theme for short updates"
   document kind  report, status, explainer...   "add a document kind for weekly updates"
+  workspace      projects that belong together  "put this repo in the Resideo workspace"
   layout         folders, and what goes where   "put write-ups in notes/"
+  keep           a document in the repository   "keep this explainer in docs/"
   scope          where a change applies         "only for this project" / "everywhere I work"
 
 See your settings: bunko doc config show      A sample page: bunko doc sample

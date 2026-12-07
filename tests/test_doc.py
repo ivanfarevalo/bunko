@@ -124,10 +124,17 @@ class Settings(Case):
         self.assertNotIn("explainer", settings.data["kinds"])
         self.assertIn("results", settings.data["kinds"])
 
-    def test_project_settings_are_shared_files(self):
+    def test_project_settings_live_in_the_library(self):
+        import subprocess
+
+        subprocess.run(["git", "init", "-q", str(self.work)], check=True)
+        os.chdir(self.work)
         out, _, _ = self.run_doc("config", "set", "layout", "experiment", "--project")
-        self.assertEqual(out["saved"], str(self.work / ".bunko" / "doc.json"))
+        self.assertEqual(
+            out["saved"], str(self.dir / "home" / "Bunko" / "projects" / "work" / "bunko.json")
+        )
         self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o644)
+        self.assertFalse((self.work / ".bunko").exists())
 
     def test_bad_values_are_refused(self):
         _, code, err = self.run_doc("config", "set", "layout", "nope", ok=False)
@@ -200,7 +207,7 @@ class Scopes(Case):
     def test_a_scope_above_the_root_applies_wherever_the_agent_started(self):
         self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
         result, _, _ = self.run_doc(
-            "new", "explainer", "Gates", "--workspace", "gates"
+            "new", "explainer", "Gates", "--experiment", "gates"
         )  # cwd is elsewhere
         self.assertEqual(result["theme"], "brief")
         self.assertIn('content="brief"', pathlib.Path(result["document"]).read_text())
@@ -227,7 +234,7 @@ class Scopes(Case):
         )  # from a cwd that can't see it
         _, _, err = self.run_doc("theme", "use", "company", ok=False)
         self.assertIn("No theme named 'company'", err)  # not at the user scope
-        result, _, _ = self.run_doc("new", "explainer", "Gates", "--workspace", "gates")
+        result, _, _ = self.run_doc("new", "explainer", "Gates", "--experiment", "gates")
         self.assertEqual(result["theme"], "company")
 
     def test_show_says_where_each_setting_comes_from(self):
@@ -257,7 +264,7 @@ class Scopes(Case):
         self.experiments.rmdir()
         self.experiments.symlink_to(drive)
         self.run_doc("config", "set", "theme", "brief", "--scope", str(self.company))
-        result, _, _ = self.run_doc("new", "results", "Speed", "--workspace", "gates")
+        result, _, _ = self.run_doc("new", "results", "Speed", "--experiment", "gates")
         real_builder = os.path.realpath(result["builder"])
         self.assertTrue(real_builder.startswith(str(drive)))
         shim = self.dir / "bin" / "bunko"  # the builder calls bunko from PATH
@@ -339,235 +346,248 @@ class Kinds(Case):
 
 
 class ProjectsAndExperiments(Case):
-    """Documents go to the closest experiment or project above the working folder, as git finds a repo."""
+    """A repository is a project with its folder in the library; experiments and workspaces sit alongside."""
 
     def setUp(self):
         super().setUp()
         self.repo = self.dir / "app"
         (self.repo / "src" / "deep").mkdir(parents=True)
+        self.library = self.dir / "home" / "Bunko"
 
-    def test_a_project_is_marked_and_found_from_anywhere_inside(self):
-        marked, _, _ = self.run_doc("project", str(self.repo))
-        self.assertEqual(marked["project"], str(self.repo))
-        self.assertEqual(marked["files_created"], [str(self.repo / "bunko" / "README.md")])
-        os.chdir(self.repo / "src" / "deep")
-        result, _, _ = self.run_doc("new", "explainer", "How it works")
-        self.assertEqual((result["in"], result["folder"]), ("project", str(self.repo)))
-        self.assertEqual(result["layout"], "bunko")
-        home = self.repo / "bunko"
-        self.assertEqual(result["home"], str(home))
-        self.assertEqual(result["document"], str(home / "docs" / "how-it-works.html"))
-        self.assertEqual(result["files_created"], [])  # made when the project was set up
-        self.assertFalse((self.repo / "README.md").exists())  # the repo's own files are left alone
-        for folder in (home, self.repo / ".bunko"):  # both keep themselves out of git
-            self.assertIn("*", (folder / ".gitignore").read_text().split())
+    def git(self, *args, cwd=None):
+        import subprocess
 
-    def test_a_project_can_keep_its_documents_outside_it(self):
-        outside = self.dir / "notes" / "app"
-        self.run_doc("project", str(self.repo), "--home", str(outside))
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+            cwd=cwd or self.repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def commit(self, repo=None):
+        repo = repo or self.repo
+        self.git("init", "-q", cwd=repo)
+        (repo / "README.md").write_text("# App")
+        self.git("add", "README.md", cwd=repo)
+        self.git("commit", "-qm", "start", cwd=repo)
+
+    def test_a_repository_is_a_project_in_the_library(self):
+        self.commit()
+        os.chdir(self.repo / "src" / "deep")  # a session started deep inside
+        made, _, _ = self.run_doc("new", "explainer", "How it works")
+        home = self.library / "projects" / "app"
+        self.assertEqual(
+            (made["in"], made["folder"], made["layout"]), ("project", str(home), "bunko")
+        )
+        self.assertEqual(made["document"], str(home / "docs" / "how-it-works.html"))
+        self.assertEqual((made["new_project"], made["ask_workspace"]), (True, True))
+        self.assertEqual(made["files_created"], [str(home / "README.md")])
+        self.assertEqual(json.loads((home / "bunko.json").read_text())["repo"], str(self.repo))
+        self.assertEqual(
+            self.git("status", "--porcelain"), ""
+        )  # nothing written into the repository
+        again, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual(
+            (again["folder"], again["new_project"], again["files_created"]), (str(home), False, [])
+        )
+
+    def test_every_worktree_is_the_same_project(self):
+        self.commit()
         os.chdir(self.repo)
-        result, _, _ = self.run_doc("new", "write-up", "Kickoff")
-        self.assertEqual(result["document"], str(outside / "notes" / "kickoff.html"))
-        self.assertFalse((self.repo / "bunko").exists())
+        first, _, _ = self.run_doc("new", "status", "Week")
+        tree = self.dir / "agent-tree"
+        self.git("worktree", "add", "-q", str(tree))
+        os.chdir(tree)
+        result, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual((result["document"], result["existed"]), (first["document"], True))
+        self.assertEqual(self.git("status", "--porcelain", cwd=tree), "")
 
-    def test_keep_copies_a_document_and_its_files_into_the_repo(self):
-        self.run_doc("project", str(self.repo))
+    def test_a_moved_repository_is_found_by_its_remote(self):
+        import shutil
+
+        self.commit()
+        self.git("remote", "add", "origin", "https://example.com/team/app.git")
+        os.chdir(self.repo)
+        made, _, _ = self.run_doc("new", "status", "Week")
+        moved = self.dir / "code" / "app"
+        moved.parent.mkdir()
+        shutil.move(str(self.repo), str(moved))
+        place, _, _ = self.run_doc("where", str(moved))
+        self.assertEqual((place["project"], place["new_project"]), (made["folder"], False))
+        record = json.loads((pathlib.Path(made["folder"]) / "bunko.json").read_text())
+        self.assertEqual(record["repo"], str(moved))
+
+    def test_two_repositories_with_one_name(self):
+        other = self.dir / "elsewhere" / "app"
+        other.mkdir(parents=True)
+        self.commit()
+        self.commit(other)
+        os.chdir(self.repo)
+        one = self.run_doc("new", "status", "Week")[0]["folder"]
+        os.chdir(other)
+        two = self.run_doc("new", "status", "Week")[0]["folder"]
+        self.assertEqual((os.path.basename(one), os.path.basename(two)), ("app", "app-2"))
+
+    def test_a_folder_without_git_is_a_project_on_request(self):
+        os.chdir(self.repo / "src")
+        _, _, err = self.run_doc("new", "status", "Week", ok=False)
+        self.assertIn("bunko doc project", err)
+        recorded, _, _ = self.run_doc("project", str(self.repo), "--alone")
+        self.assertEqual(
+            (recorded["project"], recorded["workspace"]),
+            (str(self.library / "projects" / "app"), None),
+        )
+        made, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual((made["folder"], made["ask_workspace"]), (recorded["project"], False))
+
+    def test_the_library_is_never_inside_a_repository(self):
+        self.commit()
+        _, _, err = self.run_doc(
+            "init", "--defaults", "--library", str(self.repo / "docs"), ok=False
+        )
+        self.assertIn(f"inside the git repository {self.repo}", err)
+        self.git(
+            "init", "-q", cwd=self.dir / "home"
+        )  # ~ itself a repository: no library can go there
+        shown, _, _ = self.run_doc("config", "show")
+        self.assertIsNone(shown["library"])
+        _, _, err = self.run_doc("new", "status", "Week", ok=False)
+        self.assertIn("inside git repositories", err)
+
+    def test_bunko_taken_by_a_repository_falls_back_to_bunkodocs(self):
+        taken = self.dir / "home" / "Bunko"
+        taken.mkdir()
+        self.git("init", "-q", cwd=taken)
+        shown, _, _ = self.run_doc("config", "show")
+        self.assertEqual(shown["library"], str(self.dir / "home" / "BunkoDocs"))
+
+    def test_workspaces_list_projects_and_folders(self):
+        self.commit()
+        data = self.dir / "drive" / "data"
+        data.mkdir(parents=True)
+        made, _, _ = self.run_doc("workspace", "add", "Resideo", str(self.repo), str(data))
+        self.assertEqual(made["workspace"], "resideo")
+        self.assertEqual([p["name"] for p in made["projects"]], ["app"])
+        self.assertEqual(made["folders"], [str(data)])
+        os.chdir(self.repo)
+        place, _, _ = self.run_doc("where", ".")
+        self.assertEqual((place["workspace"], place["ask_workspace"]), ("resideo", False))
+        self.run_doc(
+            "config", "set", "guidelines", "Lead with the decision.", "--scope", "workspace"
+        )
+        doc, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual(
+            doc["guidelines"][0], "Lead with the decision."
+        )  # the workspace's settings apply
+        across, _, _ = self.run_doc("new", "proposal", "Shared tracker", "--workspace", "resideo")
+        self.assertEqual(
+            across["document"],
+            str(self.library / "workspaces" / "resideo" / "docs" / "shared-tracker.html"),
+        )
+        os.chdir(data)  # a folder the workspace lists gets its settings too
+        self.assertEqual(
+            self.run_doc("config", "show")[0]["workspace"],
+            str(self.library / "workspaces" / "resideo"),
+        )
+        moved, _, _ = self.run_doc("workspace", "add", "other", str(self.repo))
+        self.assertEqual(moved["changed"][0]["moved_from"], "resideo")  # one workspace per project
+        self.run_doc("workspace", "remove", "other", str(self.repo))
+        os.chdir(self.repo)
+        place, _, _ = self.run_doc("where", ".")
+        self.assertEqual(
+            (place["workspace"], place["ask_workspace"]), (None, False)
+        )  # stands alone, asked
+        listed, _, _ = self.run_doc("workspace", "list")
+        self.assertEqual(sorted(w["workspace"] for w in listed["workspaces"]), ["other", "resideo"])
+
+    def test_experiments_are_asked_for_once_and_made_when_first_needed(self):
+        self.commit()
+        self.run_doc("config", "set", "experiments", str(self.dir / "personal"), "--scope", "user")
+        os.chdir(self.repo)
+        place, _, _ = self.run_doc("where", ".")
+        home = self.library / "projects" / "app"
+        self.assertEqual((place["experiments"], place["suggested_experiments"]), (None, None))
+        self.run_doc("new", "status", "Week")
+        place, _, _ = self.run_doc("where", ".")  # a user default doesn't reach projects
+        self.assertEqual(
+            (place["experiments"], place["suggested_experiments"]),
+            (None, str(home / "experiments")),
+        )
+        self.assertFalse((home / "experiments").exists())
+        _, _, err = self.run_doc("new", "results", "Speed", "--experiment", "rate study", ok=False)
+        self.assertIn("Ask the user", err)
+        self.run_doc("config", "set", "experiments", "experiments", "--project")
+        started, _, _ = self.run_doc("new", "results", "Speed", "--experiment", "rate study")
+        exp = pathlib.Path(started["folder"])
+        self.assertEqual((started["in"], exp.parent), ("experiment", home / "experiments"))
+        self.assertTrue(exp.name.endswith("_rate-study"))
+        self.assertTrue((exp / "README.md").exists())
+        os.chdir(exp / "report")  # an experiment is closer than its project
+        inside, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual((inside["in"], inside["folder"]), ("experiment", str(exp)))
+
+    def test_folder_settings_above_a_repository_still_apply(self):
+        team = self.dir / "team"
+        tool = team / "tool"
+        tool.mkdir(parents=True)
+        self.run_doc("config", "set", "experiments", "experiments", "--scope", str(team))
+        self.commit(tool)
+        os.chdir(tool)
+        made, _, _ = self.run_doc("new", "status", "Week", "--experiment", "gate tuning")
+        self.assertEqual(pathlib.Path(made["folder"]).parent, team / "experiments")
+        doc, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual(doc["folder"], str(self.library / "projects" / "tool"))
+        _, _, err = self.run_doc("config", "set", "theme", "brief", "--scope", str(tool), ok=False)
+        self.assertIn("writes nothing into repositories", err)
+
+    def test_keep_copies_into_the_repository_and_refreshes(self):
+        self.commit()
         os.chdir(self.repo)
         made, _, _ = self.run_doc("new", "explainer", "Gate")
         doc = pathlib.Path(made["document"])
-        (doc.parent / "data" / "gate").mkdir(parents=True)
-        (doc.parent / "data" / "gate" / "plot.png").write_bytes(b"png")
+        (pathlib.Path(made["data"])).mkdir(parents=True)
+        (pathlib.Path(made["data"]) / "plot.png").write_bytes(b"png")
         kept, _, _ = self.run_doc("keep", str(doc), "--to", "docs/reports")
-        self.assertEqual(kept["kept"][0], str(self.repo / "docs" / "reports" / "gate.html"))
+        copy = self.repo / "docs" / "reports" / "gate.html"
+        self.assertEqual(kept["kept"][0], str(copy))
         self.assertTrue((self.repo / "docs" / "reports" / "data" / "gate" / "plot.png").exists())
-        self.assertTrue(doc.exists())  # copied, not moved
-        _, _, err = self.run_doc("keep", str(doc), "--to", "docs/reports", ok=False)
-        self.assertIn("Already there", err)
-
-    def _repo_with_worktree(self):
-        import subprocess
-
-        def git(*args, cwd=self.repo):
-            subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
-
-        git("init", "-q")
-        (self.repo / "README.md").write_text("# App")
-        git("add", "README.md")
-        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start")
-        self.run_doc("project", str(self.repo))
-        tree = self.dir / "agent-tree"
-        git("worktree", "add", "-q", str(tree))
-        os.chdir(tree)  # an agent's session, in its own worktree
-        return tree, lambda: subprocess.run(
-            ["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True
-        ).stdout.strip()
-
-    def test_in_a_worktree_the_agent_edits_its_own_copy_and_saves_it(self):
-        tree, status = self._repo_with_worktree()
-        main_home, tree_home = self.repo / "bunko", tree / "bunko"
-        result, _, _ = self.run_doc("new", "status", "Week")
-        doc = pathlib.Path(result["document"])
-        self.assertEqual(
-            doc, tree_home / "docs" / "week.html"
-        )  # where the agent's own tools may write
-        self.assertEqual(result["main_copy"], str(main_home / "docs" / "week.html"))
-        self.assertTrue(pathlib.Path(result["main_copy"]).exists())  # the link works from the start
-        self.assertEqual(status(), "")  # the worktree's Bunko folder stays out of git
-
-        doc.write_text(doc.read_text() + "<!-- edited -->")
-        (tree_home / "docs" / "data" / "week").mkdir(parents=True)
-        (tree_home / "docs" / "data" / "week" / "plot.png").write_bytes(b"png")
-        (tree_home / "notes").mkdir(exist_ok=True)
-        (tree_home / "notes" / "scratch.md").write_text("not this one")
-        saved, _, _ = self.run_doc("save", str(doc))
-        self.assertEqual(
-            sorted(saved["saved"]),
-            [
-                str(main_home / "docs" / "data" / "week" / "plot.png"),
-                str(main_home / "docs" / "week.html"),
-            ],
-        )
-        self.assertIn("<!-- edited -->", (main_home / "docs" / "week.html").read_text())
-        self.assertFalse((main_home / "notes" / "scratch.md").exists())  # only that document
-        again, _, _ = self.run_doc("save", str(doc))
-        self.assertEqual((again["saved"], again["unchanged"]), ([], 2))
-
-        main_doc = main_home / "docs" / "week.html"
-        main_doc.write_text("changed in the main checkout")
-        later = os.path.getmtime(doc) + 10
-        os.utime(main_doc, (later, later))
-        doc.write_text(doc.read_text() + "<!-- again -->")
-        clash, _, _ = self.run_doc("save", str(doc))
-        self.assertEqual(clash["conflicts"], [str(main_doc)])
-        self.assertEqual(main_doc.read_text(), "changed in the main checkout")
-
-        _, _, err = self.run_doc("save", str(tree / "README.md"), ok=False)
-        self.assertIn("isn't in a Bunko folder", err)
-
-    def test_check_saves_a_document_written_in_a_worktree(self):
-        self._repo_with_worktree()
-        result, _, _ = self.run_doc("new", "explainer", "Gate")
-        doc = pathlib.Path(result["document"])
+        self.assertIn(f'name="bunko:kept-from" content="{doc}"', copy.read_text())
         doc.write_text(doc.read_text().replace("</h1>", " today</h1>", 1))
-        checked, _, _ = self.run_doc("check", "--fix", str(doc), ok=None)
-        self.assertEqual(checked["saved"]["saved"], [result["main_copy"]])
-
-    def test_an_existing_document_is_copied_into_the_worktree_to_update(self):
-        self._repo_with_worktree()
-        main_doc = self.repo / "bunko" / "docs" / "gate.html"
-        os.chdir(self.repo)
-        self.run_doc("new", "explainer", "Gate")
-        main_doc.write_text(main_doc.read_text() + "<!-- current -->")
-        os.chdir(self.dir / "agent-tree")
-        result, _, _ = self.run_doc("new", "explainer", "Gate")
-        self.assertTrue(result["existed"])
-        self.assertIn("<!-- current -->", pathlib.Path(result["document"]).read_text())
-
-    def test_keep_from_a_worktree_goes_into_the_worktree(self):
-        tree, _ = self._repo_with_worktree()
-        result, _, _ = self.run_doc("new", "explainer", "Gate")
-        kept, _, _ = self.run_doc("keep", result["document"], "--to", "docs")
+        again, _, _ = self.run_doc("keep", str(doc), "--to", "docs/reports")
+        self.assertEqual((again["refreshed"], again["changed"]), (True, True))
+        self.assertIn(" today</h1>", copy.read_text())
+        (self.repo / "docs" / "reports" / "other.html").write_text("<p>mine</p>")
+        twin = doc.with_name("other.html")
+        twin.write_text("<html><head></head></html>")
+        _, _, err = self.run_doc("keep", str(twin), "--to", "docs/reports", ok=False)
+        self.assertIn("not a copy of", err)
+        tree = self.dir / "agent-tree"
+        self.git("worktree", "add", "-q", str(tree))
+        os.chdir(tree)
+        from_tree, _, _ = self.run_doc("keep", str(doc), "--to", "notes")
         self.assertEqual(
-            kept["kept"], [str(tree / "docs" / "gate.html")]
-        )  # committed with the agent's work
+            from_tree["kept"][0], str(tree / "notes" / "gate.html")
+        )  # committed with its work
 
-    def test_an_experiment_inside_a_project_is_closer(self):
-        self.run_doc(
-            "project",
-            str(self.repo),
-            "--experiments",
-            "experiments",
-            "--experiment-layout",
-            "experiment",
-        )
-        os.chdir(self.repo / "src")
-        started, _, _ = self.run_doc("new", "results", "Speed", "--experiment", "rate study")
-        exp = pathlib.Path(started["folder"])
-        self.assertEqual((started["in"], started["created"]), ("experiment", True))
-        self.assertEqual(exp.parent, self.repo / "experiments")
-        self.assertTrue(exp.name.endswith("_rate-study"))
-        self.assertTrue((exp / "README.md").exists())  # a new experiment gets its starter files
-        os.chdir(exp / "report")
-        inside, _, _ = self.run_doc("new", "status", "Week")
-        self.assertEqual((inside["in"], inside["folder"]), ("experiment", str(exp)))
-        os.chdir(self.repo / "src")
-        outside, _, _ = self.run_doc("new", "status", "Week")
-        self.assertEqual((outside["in"], outside["folder"]), ("project", str(self.repo)))
-
-    def test_a_workspace_with_an_experiments_folder_needs_no_project(self):
-        team = self.dir / "team"
-        (team / "tools").mkdir(parents=True)
-        self.run_doc("config", "set", "experiments", "experiments", "--scope", str(team))
-        os.chdir(team / "tools")  # a repo in the workspace, not a project
-        _, _, err = self.run_doc("new", "status", "Week", ok=False)
-        self.assertIn("--experiment NAME", err)
-        made, _, _ = self.run_doc("new", "status", "Week", "--experiment", "gate tuning")
-        self.assertEqual(pathlib.Path(made["folder"]).parent, team / "experiments")
-        again, _, _ = self.run_doc("new", "explainer", "Gate", "--experiment", "gate tuning")
-        self.assertEqual(again["folder"], made["folder"])  # found again by name
-
-    def test_where_says_whether_a_place_is_set_up_and_what_is_there(self):
-        import subprocess
-
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        (self.repo / "docs").mkdir()
-        (self.repo / "README.md").write_text("# App")
-        fresh, _, _ = self.run_doc("where", str(self.repo / "src" / "deep"))
-        self.assertFalse(fresh["covered"])
-        self.assertEqual(fresh["repo"], str(self.repo))
-        self.assertEqual(fresh["suggested_project"], str(self.repo))
-        self.assertEqual((fresh["existing"], fresh["guides"]), (["docs"], ["README.md"]))
-        os.chdir(self.repo / "src" / "deep")  # a session started deep inside
-        marked, _, _ = self.run_doc("project")
-        self.assertEqual(
-            marked["project"], str(self.repo)
-        )  # the repo's top, not the working folder
-        now, _, _ = self.run_doc("where", str(self.repo / "src"))
-        self.assertEqual((now["covered"], now["how"], now["at"]), (True, "project", str(self.repo)))
-
-    def test_an_experiments_folder_covers_a_workspace_only_where_it_is_set(self):
-        team = self.dir / "team"
-        (team / "tool").mkdir(parents=True)
-        (team / "experiments" / "20261201_gate").mkdir(parents=True)
-        mine = self.dir / "elsewhere" / "repo"
-        mine.mkdir(parents=True)
-        self.run_doc("config", "set", "experiments", str(self.dir / "personal"), "--scope", "user")
-        self.assertFalse(
-            self.run_doc("where", str(mine))[0]["covered"]
-        )  # a user default isn't a home for every repo
-        self.run_doc("config", "set", "experiments", "experiments", "--scope", str(team))
-        tool = self.run_doc("where", str(team / "tool"))[0]
-        self.assertEqual(
-            (tool["covered"], tool["how"], tool["above"]), (False, "workspace", str(team))
-        )
-        kept, _, _ = self.run_doc("follow", str(team / "tool"))  # keep using the team's setup here
-        self.assertEqual(kept["follows"], str(team))
-        self.assertFalse(
-            (team / "tool" / ".bunko").exists()
-        )  # a personal choice, not written into the repo
-        tool = self.run_doc("where", str(team / "tool"))[0]
-        self.assertEqual((tool["covered"], tool["how"]), (True, "workspace"))
-        _, _, err = self.run_doc("follow", str(mine), ok=False)
-        self.assertIn("Nothing above", err)
-        inside = self.run_doc("where", str(team / "experiments" / "20261201_gate"))[0]
-        self.assertEqual(
-            (inside["how"], inside["at"]),
-            ("experiment", str(team / "experiments" / "20261201_gate")),
-        )
-
-    def test_older_settings_and_names_keep_working(self):
-        old = self.dir / "config" / "bunko" / "doc.json"
-        old.parent.mkdir(parents=True)
-        old.write_text(json.dumps({"root": str(self.root), "layout": "experiment"}))
-        made, _, _ = self.run_doc("new", "status", "Week", "--workspace", "gate")
-        self.assertEqual(pathlib.Path(made["folder"]).parent, self.root)
-        self.assertEqual(made["layout"], "experiment")
+    def test_a_link_to_a_missing_document_is_a_note_and_a_missing_image_an_error(self):
+        made, _, _ = self.run_doc("new", "status", "Week", "--in", str(self.dir / "notes"))
         page = pathlib.Path(made["document"])
-        page.write_text(page.read_text().replace('name="bunko:folder"', 'name="bunko:workspace"'))
-        listed, _, _ = self.run_doc("list", made["folder"])
-        self.assertEqual(listed["documents"][0]["folder"], pathlib.Path(made["folder"]).name)
-        shown, _, _ = self.run_doc("config", "set", "root", str(self.dir / "elsewhere"))
-        self.assertEqual(shown["experiments"], str(self.dir / "elsewhere"))
+        page.write_text(
+            page.read_text().replace(
+                "</h1>",
+                '</h1><a href="../other/plan.html">plan</a><img src="data/week/missing.png" alt="">',
+                1,
+            )
+        )
+        checked, code, _ = self.run_doc("check", str(page), ok=False)
+        levels = {
+            problem["message"].split(" ")[0]: problem["level"] for problem in checked["problems"]
+        }
+        self.assertEqual(
+            (levels["Link"], levels["src='data/week/missing.png'"]), ("warning", "error")
+        )
+        self.assertEqual(code, 1)
 
 
 class Layouts(Case):
@@ -577,7 +597,7 @@ class Layouts(Case):
             "layout", "add", "client", "--folder", "{slug}", "--subdirs", "out", "--place", "*=out"
         )
         self.run_doc("layout", "use", "client", "--experiments")
-        result, _, _ = self.run_doc("new", "write-up", "Kickoff", "--workspace", "Acme")
+        result, _, _ = self.run_doc("new", "write-up", "Kickoff", "--experiment", "Acme")
         self.assertEqual(result["document"], str(self.root / "acme" / "out" / "kickoff.html"))
 
     def test_copy_a_layout_and_change_it(self):
@@ -621,7 +641,7 @@ class Workspaces(Case):
     def test_simple_layout(self):
         self.init()
         result, _, _ = self.run_doc(
-            "new", "explainer", "How the Gate Works!", "--workspace", "Gate tuning"
+            "new", "explainer", "How the Gate Works!", "--experiment", "Gate tuning"
         )
         self.assertTrue(result["created"])
         self.assertEqual(
@@ -638,8 +658,8 @@ class Workspaces(Case):
 
     def test_project_layout(self):
         self.init("--experiment-layout", "project")
-        result, _, _ = self.run_doc("new", "proposal", "Move to Tailscale", "--workspace", "infra")
-        notes, _, _ = self.run_doc("new", "write-up", "Kickoff", "--workspace", "infra")
+        result, _, _ = self.run_doc("new", "proposal", "Move to Tailscale", "--experiment", "infra")
+        notes, _, _ = self.run_doc("new", "write-up", "Kickoff", "--experiment", "infra")
         folder = self.root / "infra"
         self.assertEqual(result["document"], str(folder / "reports" / "move-to-tailscale.html"))
         self.assertEqual(notes["document"], str(folder / "notes" / "kickoff.html"))
@@ -652,9 +672,9 @@ class Workspaces(Case):
             workspace, "today", return_value=workspace.datetime.date(2026, 11, 28)
         ):
             result, _, _ = self.run_doc(
-                "new", "results", "Speed vs accuracy", "--workspace", "gate tuning"
+                "new", "results", "Speed vs accuracy", "--experiment", "gate tuning"
             )
-            notes, _, _ = self.run_doc("new", "write-up", "Session", "--workspace", "gate tuning")
+            notes, _, _ = self.run_doc("new", "write-up", "Session", "--experiment", "gate tuning")
         folder = self.root / "20261128_gate-tuning"
         self.assertEqual(sorted(os.listdir(folder))[:4], ["README.md", "configs", "data", "notes"])
         self.assertEqual(result["document"], str(folder / "report" / "speed-vs-accuracy.html"))
@@ -673,31 +693,31 @@ class Workspaces(Case):
 
     def test_existing_reports_are_never_overwritten(self):
         self.init()
-        first, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
+        first, _, _ = self.run_doc("new", "write-up", "Notes", "--experiment", "w")
         pathlib.Path(first["document"]).write_text("edited by hand")
-        again, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
+        again, _, _ = self.run_doc("new", "write-up", "Notes", "--experiment", "w")
         self.assertTrue(again["existed"])
         self.assertEqual(pathlib.Path(first["document"]).read_text(), "edited by hand")
 
     def test_current_workspace_from_the_working_folder(self):
         self.init()
-        first, _, _ = self.run_doc("new", "write-up", "Notes", "--workspace", "w")
+        first, _, _ = self.run_doc("new", "write-up", "Notes", "--experiment", "w")
         os.chdir(pathlib.Path(first["folder"]))
         result, _, _ = self.run_doc("new", "explainer", "More")
         self.assertEqual(result["folder"], first["folder"])
         os.chdir(self.work)
         _, _code, err = self.run_doc("new", "explainer", "More", ok=False)
-        self.assertIn("Not inside an experiment or a project", err)
+        self.assertIn("Not in a project or an experiment", err)
 
     def test_unknown_kind(self):
         self.init()
-        _, _code, err = self.run_doc("new", "memo", "x", "--workspace", "w", ok=False)
+        _, _code, err = self.run_doc("new", "memo", "x", "--experiment", "w", ok=False)
         self.assertIn("No document kind named 'memo'", err)
 
     def test_list_reads_meta_newest_first(self):
         self.init()
-        a, _, _ = self.run_doc("new", "write-up", "Older", "--workspace", "w")
-        b, _, _ = self.run_doc("new", "explainer", "Newer", "--workspace", "w")
+        a, _, _ = self.run_doc("new", "write-up", "Older", "--experiment", "w")
+        b, _, _ = self.run_doc("new", "explainer", "Newer", "--experiment", "w")
         text = (
             pathlib.Path(b["document"])
             .read_text()
@@ -770,14 +790,14 @@ class Rendering(Case):
 
     def test_status_reports_use_brief_and_check_clean(self):
         self.run_doc("init", "--root", str(self.dir / "reports"))
-        result, _, _ = self.run_doc("new", "status", "Week 48", "--workspace", "team")
+        result, _, _ = self.run_doc("new", "status", "Week 48", "--experiment", "team")
         self.assertEqual(result["theme"], "brief")
         checked, _, _ = self.run_doc("check", result["document"])
         self.assertEqual(checked["errors"], 0)
 
     def test_restyle_updates_the_theme_and_keeps_the_content(self):
         self.run_doc("init", "--root", str(self.dir / "reports"))
-        result, _, _ = self.run_doc("new", "status", "Week 48", "--workspace", "team")
+        result, _, _ = self.run_doc("new", "status", "Week 48", "--experiment", "team")
         path = pathlib.Path(result["document"])
         current = path.read_text()
         self.assertIn('<meta name="bunko:theme" content="brief">', current)
@@ -801,7 +821,7 @@ class Rendering(Case):
 
     def test_restyle_upgrades_a_report_made_before_the_theme_block_was_marked(self):
         self.run_doc("init", "--root", str(self.dir / "reports"))
-        result, _, _ = self.run_doc("new", "explainer", "How gates work", "--workspace", "team")
+        result, _, _ = self.run_doc("new", "explainer", "How gates work", "--experiment", "team")
         path = pathlib.Path(result["document"])
         old = (
             path.read_text()
@@ -893,8 +913,8 @@ class Styles(Case):
         self.run_doc("style", "use", "team", "--scope", str(team))
         self.run_doc("config", "set", "root", str(team / "docs"), "--scope", str(team))
         os.chdir(team)
-        long, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
-        short, _, _ = self.run_doc("new", "status", "Week", "--workspace", "w")
+        long, _, _ = self.run_doc("new", "explainer", "How", "--experiment", "w")
+        short, _, _ = self.run_doc("new", "status", "Week", "--experiment", "w")
         for result, theme in ((long, "house"), (short, "brief")):
             page = pathlib.Path(result["document"]).read_text()
             self.assertEqual(result["theme"], theme)
@@ -905,7 +925,7 @@ class Styles(Case):
 
     def test_restyle_switches_a_documents_style_and_keeps_its_content(self):
         self.init()
-        result, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
+        result, _, _ = self.run_doc("new", "explainer", "How", "--experiment", "w")
         path = pathlib.Path(result["document"])
         path.write_text(path.read_text().replace("To write.", "Kept."))
         made, _, _ = self.run_doc("style", "new", "plum")
@@ -943,7 +963,7 @@ class Styles(Case):
         css.write_text(":root { --accent: #6b2d5c; }\n")
         out, _, _ = self.run_doc("sample", "--style", "plum")
         page = pathlib.Path(out["written"])
-        self.assertEqual(page, self.root / "bunko-sample" / "sample.html")
+        self.assertEqual(page, self.dir / "home" / "Bunko" / "bunko-sample" / "sample.html")
         html = page.read_text()
         for block in (
             'class="takeaway"',
@@ -962,14 +982,14 @@ class Styles(Case):
 
     def test_system_fonts_load_no_font_link(self):
         self.init("--fonts", "system")
-        result, _, _ = self.run_doc("new", "explainer", "How", "--workspace", "w")
+        result, _, _ = self.run_doc("new", "explainer", "How", "--experiment", "w")
         self.assertNotIn("fonts.googleapis.com", pathlib.Path(result["document"]).read_text())
 
 
 class Checks(Case):
     def new_report(self):
         self.init()
-        result, _, _ = self.run_doc("new", "explainer", "Guide", "--workspace", "w")
+        result, _, _ = self.run_doc("new", "explainer", "Guide", "--experiment", "w")
         return pathlib.Path(result["document"])
 
     def test_a_new_report_is_clean(self):

@@ -1164,7 +1164,7 @@ with sync_playwright() as p:
     def bunko(*args):
         done = subprocess.run(
             [sys.executable, "-m", "bunko", *args],
-            cwd=repo,
+            cwd=demo,  # outside any repository, where the user's experiments folder applies
             env=ENV,
             capture_output=True,
             text=True,
@@ -1173,7 +1173,7 @@ with sync_playwright() as p:
         return json.loads(done.stdout)
 
     bunko("doc", "init", "--root", str(demo / "reports"))
-    made = bunko("doc", "new", "explainer", "How the demo works", "--workspace", "demo notes")
+    made = bunko("doc", "new", "explainer", "How the demo works", "--experiment", "demo notes")
     check(
         "doc new links to the running server",
         made["link"] and made["link"].endswith("how-the-demo-works.html"),

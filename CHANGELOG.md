@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0
+
+Your documents in one library, outside every repository.
+
+- **The library.** Documents, notes, and experiments live in one folder,
+  `~/Bunko` (or `~/BunkoDocs` when `~/Bunko` is a git repository, or one you
+  choose with `bunko doc init --library`), never inside a git repository:
+  `projects/<name>/` for each project, `workspaces/<name>/` for each
+  workspace.
+- **Projects need no setup.** The first document from inside a git repository
+  records it and makes its library folder. Every checkout and worktree of the
+  repository is the same project, so agents in worktrees write to the same
+  files, and nothing is lost when a worktree is removed. A repository that
+  moved is found by its `origin` remote. Nothing is written into the
+  repository; its settings live in its library folder (`bunko.json`,
+  `--scope project`). `bunko doc project FOLDER` records a folder without git.
+- **Workspaces** group projects (one workspace each) and other folders:
+  `bunko doc workspace list|show|new|add|remove`. Their settings
+  (`--scope workspace`) apply to their projects and folders, and
+  `bunko doc new --workspace NAME` writes a document about several projects.
+  `/bunko` asks once per project which workspace it belongs to.
+- **Experiments** folders are asked for once per project or workspace (the
+  suggestion is `experiments/` in its library folder) and made with the first
+  experiment. One in your own settings covers work outside projects and
+  workspaces only.
+- **Keeping a document in the repository:** `bunko doc keep FILE --to FOLDER`
+  copies it with its data folder into the checkout you're in, and records its
+  source, so keeping it again refreshes the copy and says what changed.
+- `bunko doc check`: a link to a missing file is a warning, not an error
+  (images and other embedded files still are).
+- Removed with 0.7's in-repository folder: the `bunko/` and self-ignoring
+  `.bunko/` folders in repositories, worktree copies and `bunko doc save`,
+  `bunko doc follow`, and `project --home`. `bunko doc new --workspace` now
+  names a workspace (its old meaning, an experiment, is `--experiment`).
+  Folder settings (`.bunko/doc.json`) still apply, and can be changed, outside
+  repositories.
+
 ## 0.7.1
 
 - `bunko link --server NAME` asks that named server for the address, and

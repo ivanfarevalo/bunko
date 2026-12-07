@@ -12,7 +12,7 @@ import os
 import sys
 
 from . import check as checker
-from . import config, defaults, sample, themes, workspace
+from . import config, defaults, library, sample, themes, workspace
 from .config import ConfigError, Settings
 
 
@@ -36,16 +36,17 @@ def build_parser() -> argparse.ArgumentParser:
         where = command.add_mutually_exclusive_group()
         where.add_argument(
             "--scope",
-            metavar="user|FOLDER",
-            help="where a change is saved: user (the default; you, everywhere) or a folder "
-            "(FOLDER/.bunko/doc.json, for every document under it)",
+            metavar="user|project|workspace|FOLDER",
+            help="where a change is saved: user (the default; you, everywhere), project or workspace (this "
+            "project's or its workspace's settings, in the library), or a folder outside any repository "
+            "(FOLDER/.bunko/doc.json, for everything under it)",
         )
         where.add_argument(
             "--project",
             dest="scope",
             action="store_const",
             const="project",
-            help="the nearest folder scope at or above this folder, else this folder",
+            help="this project's settings in the library (same as --scope project)",
         )
         return command
 
@@ -64,7 +65,14 @@ def build_parser() -> argparse.ArgumentParser:
         dest="experiment_layout",
         help="layout for new experiments (default experiment)",
     )
-    init.add_argument("--layout", help="layout for projects (default bunko)")
+    init.add_argument(
+        "--layout", help="layout for projects' folders in the library (default bunko)"
+    )
+    init.add_argument(
+        "--library",
+        metavar="FOLDER",
+        help="the library folder, outside any git repository (default ~/Bunko)",
+    )
     init.add_argument(
         "--defaults",
         action="store_true",
@@ -179,15 +187,17 @@ def build_parser() -> argparse.ArgumentParser:
     where = new.add_mutually_exclusive_group()
     where.add_argument(
         "--experiment",
-        "--workspace",
         dest="experiment",
         metavar="NAME",
         help="an experiment by name (found, or started in the experiments folder) or path; "
-        "default: the closest experiment or project (--workspace: its name before 0.5)",
+        "default: the closest experiment or project",
     )
     where.add_argument(
-        "--in", dest="folder", metavar="FOLDER", help="a project or experiment folder, by path"
+        "--workspace",
+        metavar="NAME",
+        help="a workspace's own documents (about several of its projects)",
     )
+    where.add_argument("--in", dest="folder", metavar="FOLDER", help="any folder, by path")
 
     place = sub.add_parser(
         "where",
@@ -197,29 +207,28 @@ def build_parser() -> argparse.ArgumentParser:
         "folder", nargs="?", default=".", help="the folder the work is in (default: this one)"
     )
 
-    follow = sub.add_parser(
-        "follow",
-        help="keep using the setup above this place (a shared experiments folder), without asking again",
-    )
-    follow.add_argument(
-        "folder",
-        nargs="?",
-        help="the place (default: the top of this git repository, else this folder)",
-    )
-
     keeper = sub.add_parser(
         "keep",
-        help="copy a document (with its files) or a folder from Bunko's folder into the repository",
+        help="copy a document (with its files) or a folder from the library into the project's repository; "
+        "again, to refresh the copy",
     )
     keeper.add_argument("file")
-    keeper.add_argument("--to", required=True, help="a folder in the project, such as docs/reports")
-    keeper.add_argument("--project", help="the project (default: the one the file is in)")
-
-    saver = sub.add_parser(
-        "save",
-        help="copy documents or folders made in a worktree's Bunko folder to the main checkout (what changed)",
+    keeper.add_argument(
+        "--to", required=True, help="a folder in the repository, such as docs/reports"
     )
-    saver.add_argument("paths", nargs="+", metavar="PATH")
+
+    spaces = sub.add_parser(
+        "workspace",
+        help="list, start, or change workspaces: projects and folders that belong together",
+    )
+    spaces.add_argument("action", choices=["list", "show", "new", "add", "remove"])
+    spaces.add_argument("name", nargs="?")
+    spaces.add_argument(
+        "paths",
+        nargs="*",
+        metavar="PATH",
+        help="projects (a repository, or a project's library folder) or other folders",
+    )
 
     listing = sub.add_parser("list", help="the documents in an experiment or project")
     listing.add_argument(
@@ -228,23 +237,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     project = sub.add_parser(
         "project",
-        help="mark a folder as a project (default: the top of this git repository, else this folder)",
+        help="record a folder as a project, with its folder in the library (default: this git repository)",
     )
     project.add_argument("path", nargs="?")
     project.add_argument(
-        "--home",
-        default="bunko",
-        help="where its documents go: a folder in it (default bunko, git-ignored) or a path outside it",
+        "--name", help="its folder's name in the library (default: the repository's)"
     )
-    project.add_argument("--layout", help="how its Bunko folder is arranged (default bunko)")
-    project.add_argument(
-        "--experiments",
-        metavar="FOLDER",
-        help="an experiments folder inside it, relative to it, such as experiments",
+    member = project.add_mutually_exclusive_group()
+    member.add_argument(
+        "--workspace", metavar="NAME", help="put it in this workspace (started if new)"
     )
-    project.add_argument(
-        "--experiment-layout", dest="experiment_layout", help="layout for its experiments"
-    )
+    member.add_argument("--alone", action="store_true", help="in no workspace, and don't ask again")
 
     render = sub.add_parser("render", help="render a page from a JSON spec (for builder scripts)")
     render.add_argument("spec", nargs="?", default="-", help="spec file, or - for standard input")
@@ -260,7 +263,7 @@ def build_parser() -> argparse.ArgumentParser:
         "sample", help="write a sample document showing every building block, in your style"
     )
     sampler.add_argument(
-        "-o", "--output", help="where to write it (default: ROOT/bunko-sample/sample.html)"
+        "-o", "--output", help="where to write it (default: LIBRARY/bunko-sample/sample.html)"
     )
     sampler.add_argument("--theme", help="theme to show (default: the configured one)")
     sampler.add_argument("--style", help="style to show (default: the configured one)")
@@ -324,6 +327,12 @@ def _validate(values: dict, scope: str | None) -> None:
         themes.locate(values["theme"], settings)
     if values.get("style"):
         themes.locate(values["style"], settings, "styles")
+    if values.get("library"):
+        values["library"] = os.path.normpath(os.path.abspath(os.path.expanduser(values["library"])))
+        try:
+            library.check(values["library"])
+        except library.LibraryError as error:
+            raise ConfigError(str(error)) from None
     if values.get("fonts") and values["fonts"] not in config.FONTS:
         raise ConfigError(f"fonts is one of: {', '.join(config.FONTS)}")
 
@@ -336,7 +345,10 @@ def cmd_config(args) -> None:
                 "for": os.path.abspath(os.path.expanduser(args.at or ".")),
                 "scopes": [settings.user_file] + [path for path, _ in settings.scopes],
                 "configured": settings.configured,
+                "library": settings.library,
                 "project": settings.project,
+                "repo": settings.repo,
+                "workspace": settings.workspace,
                 "experiments": settings.experiments,
                 "from": settings.sources,
                 "settings": settings.data,
@@ -520,7 +532,14 @@ def cmd_new(args) -> None:
     emit(
         {
             "configured": settings.configured,
-            **workspace.new(settings, args.kind, args.title, args.experiment, args.folder),
+            **workspace.new(
+                settings,
+                args.kind,
+                args.title,
+                args.experiment,
+                args.folder,
+                workspace=args.workspace,
+            ),
         }
     )
 
@@ -541,63 +560,135 @@ def cmd_where(args) -> None:
     emit(workspace.where(args.folder))
 
 
-def cmd_follow(args) -> None:
-    given = args.folder or workspace.git_root(os.getcwd()) or "."
-    folder = os.path.abspath(os.path.expanduser(given))
-    if not os.path.isdir(folder):
-        raise ConfigError(f"No folder {folder}")
-    place = workspace.where(folder)
-    if place["how"] != "workspace":
-        raise ConfigError(
-            f"Nothing above {folder} to keep using: set it up as a project (`bunko doc project`)"
-        )
+def _library(settings: Settings) -> str:
+    if not settings.library:
+        raise ConfigError(settings.library_problem or "No library folder.")
+    return settings.library
 
-    def change(data):
-        follow = [path for path in data.get("follow", []) if os.path.abspath(path) != folder]
-        data["follow"] = [*follow, folder]
 
-    path = config.update(
-        change, "user"
-    )  # a personal choice: nothing is written into the place itself
-    emit({"saved": path, "follows": place["above"], "folder": folder})
+def _join(folder: str, name: str | bool | None) -> dict:
+    """Put a project in a workspace (name), or in none (False), and say what changed."""
+    path = os.path.join(folder, library.FILE)
+    record = library.read(path)
+    before = record.get("workspace")
+    record["workspace"] = name
+    library.write(path, record)
+    out = {"project": os.path.basename(folder), "workspace": name or None}
+    if before and before != name:
+        out["moved_from"] = before
+    return out
+
+
+def _start_workspace(lib: str, name: str) -> str:
+    folder = library.workspace_folder(lib, name)
+    path = os.path.join(folder, library.FILE)
+    if not os.path.isfile(path):
+        library.write(path, {"folders": []})
+    return folder
 
 
 def cmd_project(args) -> None:
-    given = args.path or workspace.git_root(os.getcwd()) or "."
-    folder = config.in_main_checkout(os.path.abspath(os.path.expanduser(given)))
-    if not os.path.isdir(folder):
-        raise ConfigError(f"No folder {folder}")
-    home = args.home
-    values = {"project": True, "home": home}
-    for key in ("layout", "experiments", "experiment_layout"):
-        if getattr(args, key):
-            values[key] = getattr(args, key)
-    if not args.experiments:  # its experiments live in its Bunko folder too
-        values["experiments"] = os.path.join(home, "experiments")
-        values.setdefault("experiment_layout", "experiment")
-    _validate(values, folder)
-    path = config.update(lambda data: data.update(values), folder)
-    home_path = os.path.normpath(home if os.path.isabs(home) else os.path.join(folder, home))
-    if not os.path.isabs(os.path.expanduser(home)):
-        workspace.ignore_itself(home_path)  # a folder in the repo: git never sees it
-    created = workspace.create(workspace.at(folder, "project"), home_path)
-    emit(
-        {
-            "saved": path,
-            "project": folder,
-            "home": home_path,
-            "files_created": created,
-            **{k: v for k, v in values.items() if k not in ("project", "home")},
-        }
+    settings = Settings()
+    lib = _library(settings)
+    given = os.path.abspath(os.path.expanduser(args.path)) if args.path else None
+    if given and not os.path.isdir(given):
+        raise ConfigError(f"No folder {given}")
+    repo = workspace.git_root(given or os.getcwd())
+    top = (
+        repo if (repo and (not given or os.path.realpath(given) == repo)) else given or os.getcwd()
     )
+    folder, created = library.add_project(lib, top, args.name)
+    made = workspace.create(workspace.at(folder, "project"), folder)
+    out = {
+        "project": folder,
+        "repo": os.path.realpath(top),
+        "created": created,
+        "files_created": made,
+    }
+    if args.workspace:
+        _start_workspace(lib, args.workspace)
+        joined = _join(folder, os.path.basename(library.workspace_folder(lib, args.workspace)))
+        out.update({key: value for key, value in joined.items() if key != "project"})
+    elif args.alone:
+        out["workspace"] = _join(folder, False)["workspace"]
+    out["link"] = workspace.link(folder)
+    emit(out)
+
+
+def _members(lib: str, name: str) -> dict:
+    folder = library.workspace_folder(lib, name)
+    record = library.read(os.path.join(folder, library.FILE))
+    projects = [
+        {"name": project, "repo": data.get("repo")}
+        for project, _folder, data in library.projects(lib)
+        if data.get("workspace") == os.path.basename(folder)
+    ]
+    return {
+        "workspace": os.path.basename(folder),
+        "folder": folder,
+        "projects": projects,
+        "folders": record.get("folders", []),
+    }
+
+
+def cmd_workspace(args) -> None:
+    lib = _library(Settings())
+    if args.action == "list":
+        emit(
+            {
+                "library": lib,
+                "workspaces": [_members(lib, name) for name, _f, _r in library.workspaces(lib)],
+            }
+        )
+        return
+    if not args.name:
+        raise ConfigError(f"workspace {args.action} needs a name")
+    folder = library.workspace_folder(lib, args.name)
+    exists = os.path.isfile(os.path.join(folder, library.FILE))
+    if args.action == "show" or (args.action == "remove" and not exists):
+        if not exists:
+            raise ConfigError(f"No workspace named {args.name!r}")
+        emit(_members(lib, args.name))
+        return
+    folder = _start_workspace(lib, args.name)
+    name = os.path.basename(folder)
+    record_path = os.path.join(folder, library.FILE)
+    changes = []
+    for given in args.paths:
+        path = os.path.abspath(os.path.expanduser(given))
+        if not os.path.isdir(path):
+            raise ConfigError(f"No folder {path}")
+        project = library.in_library(lib, path, library.PROJECTS)
+        repo = workspace.git_root(path)
+        if not project:
+            found = library.project_for(lib, path)
+            record = library.read(os.path.join(found, library.FILE)) if found else {}
+            if found and record.get("repo") == os.path.realpath(path):
+                project = found
+            elif repo and repo == os.path.realpath(path):
+                project = (
+                    library.add_project(lib, repo)[0]
+                    if args.action == "add"
+                    else library.find(lib, repo)
+                )
+        if project:
+            if args.action == "add":
+                changes.append(_join(project, name))
+            elif library.read(os.path.join(project, library.FILE)).get("workspace") == name:
+                changes.append(_join(project, False))
+            continue
+        record = library.read(record_path)
+        folders = [item for item in record.get("folders", []) if item != path]
+        if args.action == "add":
+            folders.append(path)
+        record["folders"] = folders
+        library.write(record_path, record)
+        changes.append({"folder": path, "workspace": name if args.action == "add" else None})
+    emit({**_members(lib, name), "changed": changes, "link": workspace.link(folder)})
 
 
 def cmd_keep(args) -> None:
-    emit(workspace.keep(os.path.abspath(os.path.expanduser(args.file)), args.to, args.project))
-
-
-def cmd_save(args) -> None:
-    emit(workspace.save(args.paths))
+    emit(workspace.keep(args.file, args.to))
 
 
 def cmd_render(args) -> None:
@@ -633,15 +724,9 @@ def cmd_check(args) -> None:
         fixed = checker.fix(args.file, themes.Theme(settings.data["theme"], settings))
     problems = checker.check(args.file)
     errors = sum(1 for problem in problems if problem["level"] == "error")
-    saved = None
-    if config.worktree_of(
-        args.file
-    ):  # written in a worktree: copy it to the main checkout, where the link is
-        saved = workspace.save([args.file])
     emit(
         {
             "file": os.path.abspath(args.file),
-            "saved": saved,
             "contents_rebuilt": fixed,
             "errors": errors,
             "warnings": len(problems) - errors,
@@ -662,10 +747,14 @@ def _summary(settings: Settings) -> dict:
     }
 
 
+def _sample_home() -> str:
+    settings = Settings()
+    return settings.library or settings.experiments or os.getcwd()
+
+
 def cmd_sample(args) -> None:
     output = os.path.abspath(
-        args.output
-        or os.path.join(_at_experiments().experiments or os.getcwd(), "bunko-sample", "sample.html")
+        args.output or os.path.join(_sample_home(), "bunko-sample", "sample.html")
     )
     settings = Settings(os.path.dirname(output))
     theme = themes.Theme(args.theme or settings.data["theme"], settings)
@@ -707,7 +796,6 @@ COMMANDS = {
     "project": cmd_project,
     "where": cmd_where,
     "keep": cmd_keep,
-    "save": cmd_save,
-    "follow": cmd_follow,
+    "workspace": cmd_workspace,
     "sample": cmd_sample,
 }
