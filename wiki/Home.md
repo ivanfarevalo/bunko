@@ -12,7 +12,7 @@ the [README](../README.md) covers installing and launching.
 | [Implementation](Implementation.md) | How it's built: the server, the browser app, storage, security, and key decisions |
 | [Phases](Phases.md) | The project's history, phase by phase, from the first research to now |
 | [Roadmap](Roadmap.md) | What's next, including "ask your files" with LLMs |
-| [Library design](Library-Design.md) | Agreed: one library folder for documents, projects recognized from git, named workspaces |
+| [Library design](Library-Design.md) | Built in 0.8 (workspaces in the browser: 0.9): one library folder for documents, projects recognized from git, named workspaces |
 | [Workspaces design](Workspaces-Design.md) | Proposed: one server serving many workspaces, for review |
 | [Report design](Report-Design.md) | The agreed design for `/bunko` and `bunko doc` (first called `/report` and `bunko report`) |
 

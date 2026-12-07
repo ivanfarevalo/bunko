@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.8.0)
+## 0.8.0
 
 Your documents in one library, outside every repository.
 
