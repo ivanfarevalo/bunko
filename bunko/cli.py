@@ -17,7 +17,7 @@ from .catalog import Catalog, find_library
 from .contents import ContentSearch
 from .index import SearchIndex
 from .media import Prober, Thumbnails
-from .paths import Root, Workspaces, workspace_name
+from .paths import HOME_WARNING, Root, Workspaces, reach, workspace_name
 from .places import Places
 from .server import DEFAULT_PORT, Server, bind, make_handler
 
@@ -65,6 +65,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="address to listen on (default: 127.0.0.1, this machine only; 0.0.0.0 for every network)",
     )
     parser.add_argument("--hidden", action="store_true", help="also show and serve dotfiles")
+    parser.add_argument(
+        "--allow-home",
+        action="store_true",
+        help="serve your home folder without asking first",
+    )
     parser.add_argument(
         "--no-library",
         action="store_true",
@@ -212,6 +217,8 @@ def serve(argv, adding: bool = True) -> None:
 
     adding=False is `bunko up`: start with the saved workspaces only, or say where the server already runs."""
     args = parse_args(argv)
+    if adding:
+        check_reach(args.directories or ["."], args.allow_home)
     try:
         name = saved.server_name(args.server)
         if not adding and args.directories:
@@ -266,6 +273,26 @@ def serve(argv, adding: bool = True) -> None:
         saved.drop_temp(name)
         server.server_close()
     return None
+
+
+def check_reach(folders, allowed: bool, ask=input) -> None:
+    """Refuse the filesystem root, and folders holding the home folder; serve the home folder itself only once
+    the user says yes (or passed --allow-home)."""
+    for given in folders:
+        how = reach(given)
+        if how == "everything":
+            sys.exit(
+                f"bunko: won't serve {os.path.abspath(os.path.expanduser(given))}: it holds every home folder. "
+                "Serve your own, or the folders you need."
+            )
+        if how != "home" or allowed:
+            continue
+        warning = HOME_WARNING.format(path=os.path.expanduser("~"))
+        if not sys.stdin.isatty():
+            sys.exit(f"bunko: {warning} To serve it anyway, run again with --allow-home.")
+        print(warning, "`bunko servers` shows who can reach it.", file=sys.stderr)
+        if ask("Serve it? [y/N] ").strip().lower() not in ("y", "yes"):
+            sys.exit("bunko: not served")
 
 
 def describe(name: str) -> str:

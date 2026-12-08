@@ -200,26 +200,47 @@ class LibraryInTheServer(unittest.TestCase):
             (extra / "bunko.json").unlink()
             extra.rmdir()
 
-    def test_a_project_without_git_never_shows_home(self):
+    def test_a_project_without_git_can_be_the_home_folder_but_not_above_it(self):
         catalog = Catalog(str(self.lib))
-        path = self.lib / "projects" / "notes" / "bunko.json"
-        record = json.loads(path.read_text())
-        try:
-            with mock.patch.dict(os.environ, {"HOME": str(self.base / "plain")}):
-                catalog.refresh()
+
+        def folder():
+            catalog.refresh()
             notes = next(
                 project for project in catalog.view["projects"] if project["name"] == "notes"
             )
-            self.assertIsNone(notes["folder"])
-        finally:
-            write(path, record)
+            return notes["folder"]
 
-    def test_home_and_root_are_never_shown(self):
+        with mock.patch.dict(os.environ, {"HOME": str(self.base / "plain")}):
+            self.assertIsNotNone(folder())  # recorded with --allow-home
+        with mock.patch.dict(os.environ, {"HOME": str(self.base / "plain" / "me")}):
+            self.assertIsNone(folder())  # it holds the home folder
+
+    def test_home_is_allowed_and_root_and_above_it_are_not(self):
         with mock.patch.dict(os.environ, {"HOME": str(self.base / "code")}):
-            self.assertFalse(servable(str(self.base / "code")))
+            self.assertTrue(servable(str(self.base / "code")))
             self.assertFalse(servable(str(self.base)))  # holds the home folder
             self.assertFalse(servable("/"))
             self.assertTrue(servable(str(self.repo)))
+
+    def test_serving_the_home_folder_asks_first(self):
+        from bunko.cli import check_reach
+
+        with mock.patch.dict(os.environ, {"HOME": str(self.base / "code")}):
+            home = str(self.base / "code")
+            with mock.patch("sys.stdin.isatty", return_value=True):
+                check_reach([home], False, ask=lambda _prompt: "y")
+                with self.assertRaises(SystemExit):
+                    check_reach([home], False, ask=lambda _prompt: "")
+            with mock.patch("sys.stdin.isatty", return_value=False), self.assertRaises(
+                SystemExit
+            ) as refused:
+                check_reach([home], False)
+            self.assertIn("--allow-home", str(refused.exception))
+            check_reach([home], True)
+            check_reach([str(self.repo)], False)
+            for everything in ("/", str(self.base)):
+                with self.assertRaises(SystemExit):
+                    check_reach([everything], True)
 
 
 if __name__ == "__main__":

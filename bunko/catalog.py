@@ -8,8 +8,9 @@ Each real folder gets a path a served folder can never have (their names never s
     _workspaces/<name>/documents/...           a workspace's own folder in the library
     _workspaces/<name>/folders/<folder>/...    the other folders it lists
 
-The library is written by agents as well as people, so a record can't make the server show just any folder: no
-folder may be the home folder, the filesystem root, or above either.
+The library is written by agents as well as people, so a record can't make the server show everything: no folder
+may be the filesystem root, or a folder holding the home folder. The home folder itself needs the user's yes when
+it's recorded (--allow-home).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import os
 import subprocess
 import time
 
-from .paths import Root, workspace_name
+from .paths import Root, reach, workspace_name
 
 PROJECTS = "_projects"
 WORKSPACES = "_workspaces"
@@ -37,19 +38,11 @@ def find_library() -> str | None:
 
 
 def servable(path) -> bool:
-    """Whether a folder named in the library may be shown: one that exists, and isn't the home folder, the
-    filesystem root, or a folder holding either."""
+    """Whether a folder named in the library may be shown: one that exists, and isn't the filesystem root or a
+    folder holding the home folder. The home folder itself is allowed: the commands that record it ask first."""
     if not isinstance(path, str) or not path or not os.path.isdir(path):
         return False
-    real = os.path.realpath(path)
-    home = os.path.realpath(os.path.expanduser("~"))
-    for guarded in (home, os.path.realpath(os.sep)):
-        try:
-            if os.path.commonpath([real, guarded]) == real:
-                return False
-        except ValueError:
-            continue
-    return True
+    return reach(path) != "everything"
 
 
 def is_checkout(path) -> bool:

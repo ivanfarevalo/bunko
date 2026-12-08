@@ -47,8 +47,14 @@ These apply in every mode:
   in. Keep a repository out with `bunko doc project PATH --hide-worktrees`, or
   the whole library with `--no-library`. Because agents write to the library,
   a record in the library (a project's folder, a workspace's folders) can't
-  point the server at your home folder, the filesystem root, or a folder
-  holding either.
+  point the server at the filesystem root, or a folder holding your home
+  folder.
+- **Your home folder is served only after a yes.** `bunko ~` asks first, in a
+  terminal (`--allow-home` skips the question; without a terminal it
+  refuses), and so do `bunko doc workspace add` and `bunko doc project`, which
+  refuse it unless given `--allow-home`: the `/bunko` skill has the agent ask
+  you. `/`, and folders such as `/home` that hold every home folder, are
+  never served.
 - **Paths can't escape** with `..`, encoded slashes, or null bytes.
 - **Search follows the same rules.** Name and content search apply the same
   checks as file requests, so they can't reveal hidden files either.

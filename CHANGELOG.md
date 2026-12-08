@@ -17,6 +17,11 @@ Your workspaces and projects in the sidebar.
   documents and repository files now open in any running server.
 - Name and content search cover documents, workspace folders, and each
   repository's main checkout.
+- **Your home folder needs a yes; `/` is refused.** `bunko ~` asks before
+  serving your home folder (`--allow-home` skips the question), and
+  `bunko doc workspace add` and `bunko doc project` refuse it without
+  `--allow-home`. The filesystem root, and folders like `/home` that hold
+  every home folder, are never served.
 - **Credential files are hidden everywhere** (`*.pem`, `*.key`, `id_rsa*`,
   `credentials*.json`, …), even with `--hidden`.
 - The served folders' heading is always **Files** (it said "Workspaces" with

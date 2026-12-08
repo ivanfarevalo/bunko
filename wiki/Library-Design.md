@@ -189,8 +189,11 @@ Files                         the served folders ("Other folders")
   keeps one repository out. The running server records these folders, so
   `bunko link` and `bunko doc` links reach them.
 - **Guards**, since agents write the library: no folder named in it (a
-  project's repository or folder, a workspace's folders) may be the home
-  folder, `/`, or above either. `bunko.json` is hidden.
+  project's repository or folder, a workspace's folders) may be `/` or a
+  folder holding the home folder. The home folder itself is allowed after a
+  yes (agreed 2026-12-07: handy on a laptop): `bunko ~` asks in the terminal,
+  and the `bunko doc` commands that record a folder refuse it without
+  `--allow-home`, so the agent asks the user first. `bunko.json` is hidden.
 - **Two kinds of workspace folder:** its own folder in the library
   (`workspaces/<name>/`, shown as Documents), and the folders it lists from
   anywhere on disk (shown under Folders), which stay where they are.

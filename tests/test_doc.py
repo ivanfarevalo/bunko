@@ -500,6 +500,13 @@ class ProjectsAndExperiments(Case):
         )  # stands alone, asked
         listed, _, _ = self.run_doc("workspace", "list")
         self.assertEqual(sorted(w["workspace"] for w in listed["workspaces"]), ["other", "resideo"])
+        home = str(self.dir / "home")
+        _, _, err = self.run_doc("workspace", "add", "resideo", home, ok=False)
+        self.assertIn("Ask the user", err)  # the home folder needs a yes
+        added, _, _ = self.run_doc("workspace", "add", "resideo", home, "--allow-home")
+        self.assertIn(home, added["folders"])
+        _, _, err = self.run_doc("workspace", "add", "resideo", "/", "--allow-home", ok=False)
+        self.assertIn("won't show it", err)
 
     def test_experiments_are_asked_for_once_and_made_when_first_needed(self):
         self.commit()

@@ -171,6 +171,12 @@ A document about several projects of a workspace goes to the workspace
   Save the answer: `bunko doc workspace add NAME PROJECT [OTHER…]` (it starts a
   new workspace), or `bunko doc project PROJECT --alone`. End with the
   workspace's link, where it can be changed later.
+- **The home folder** (in a workspace, or as a project): Bunko refuses it
+  until the user agrees. Ask once, plainly: "Show your whole home folder in
+  Bunko? Everyone who can reach your Bunko server can read your files there;
+  dotfiles such as .ssh stay hidden." Name who that is (`bunko servers` shows
+  the address; `127.0.0.1`/`localhost` is just this machine). Only on a yes,
+  run the command again with `--allow-home`. `/` is never allowed.
 - `in: experiment`: the work is inside an experiment; the document goes there.
 
 **Experiments.** For a new experiment, run

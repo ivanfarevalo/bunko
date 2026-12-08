@@ -147,6 +147,27 @@ class Workspaces:
         return best
 
 
+HOME_WARNING = (
+    "{path} is your home folder: everyone who can reach your Bunko server could read your files there "
+    "(dotfiles such as .ssh, and credential files, stay hidden)."
+)
+
+
+def reach(path) -> str | None:
+    """How far serving a folder reaches: "home" for the home folder itself, "everything" for the filesystem
+    root or a folder holding the home folder (which holds other people's too), None for any other folder."""
+    real = os.path.realpath(os.path.expanduser(str(path)))
+    home = os.path.realpath(os.path.expanduser("~"))
+    if real == home:
+        return "home"
+    if real == os.path.realpath(os.sep):
+        return "everything"
+    try:
+        return "everything" if os.path.commonpath([real, home]) == real else None
+    except ValueError:
+        return None
+
+
 def workspace_name(path: str, taken=()) -> str:
     """A short, URL-safe name for a folder, from its own name, unique among `taken`."""
     base = re.sub(r"[^a-z0-9._-]+", "-", os.path.basename(os.path.normpath(path)).lower()).strip(

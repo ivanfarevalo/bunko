@@ -77,6 +77,7 @@ Each person on a machine has their own servers.
 | `-b, --bind ADDR` | `127.0.0.1` | Address to listen on. The default keeps it to this machine; a Tailscale IP limits it to the tailnet; `0.0.0.0` opens it to every network. |
 | `--hidden` | off | Also list and serve dotfiles |
 | `--temp` | off | Serve the folders only until the server stops, without saving them |
+| `--allow-home` | off | Serve your home folder without asking first (it asks in a terminal, and refuses otherwise) |
 | `--no-library` | off | Don't show your library's projects and workspaces, or their repositories |
 | `--name NAME` | from the folder | The workspace's name, for one folder |
 | `--server NAME` | your default server | A named server, with its own port and workspaces |
