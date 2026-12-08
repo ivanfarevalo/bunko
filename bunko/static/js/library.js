@@ -135,6 +135,7 @@ function projectRows(rows, project, prefix, depth) {
         folderRow(rows, project.folder.path, project.folder.name, "folder", inside, { title: project.folder.root });
       if (!project.worktrees.length) return;
       group(rows, `${key}:worktrees`, "Worktrees", inside, {
+        glyph: "branch",
         count: project.worktrees.length,
         fill: (deeper) => {
           for (const worktree of project.worktrees) {
@@ -194,6 +195,7 @@ function workspaceRows(rows, workspace, byName, depth) {
       const members = workspace.projects.map((name) => byName.get(name)).filter(Boolean);
       if (members.length) {
         group(rows, `${key}:projects`, "Projects", inside, {
+          glyph: "grid",
           count: members.length,
           fill: (deeper) => {
             for (const project of members) projectRows(rows, project, `${key}:`, deeper);
@@ -202,6 +204,7 @@ function workspaceRows(rows, workspace, byName, depth) {
       }
       if (workspace.folders.length) {
         group(rows, `${key}:folders`, "Folders", inside, {
+          glyph: "folder",
           count: workspace.folders.length,
           fill: (deeper) => {
             for (const folder of workspace.folders)

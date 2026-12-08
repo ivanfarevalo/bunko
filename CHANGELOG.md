@@ -27,6 +27,10 @@ The name-search index moves out of memory, onto disk.
 - **The sidebar lists every workspace** under a Workspaces section, in place
   of one workspace at a time with a picker, and every section and grouping
   indents what's inside it, Files included.
+- **The sidebar reads like a menu:** section headings are small uppercase
+  labels with their arrow on the right, and groupings (a workspace, Projects,
+  a project, Worktrees, Folders) are full-size items with their own icons.
+  Rows are a little taller.
 - **Each file is indexed once:** library folders inside a served folder (a
   repository, a workspace's folder) no longer add a second copy.
 

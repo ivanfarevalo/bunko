@@ -114,6 +114,14 @@ What a team or organization would need beyond today's access modes:
 
 ## Other ideas
 
+- **A workspace switcher at the top of the sidebar.** Choose a workspace
+  there (with search under it), and the whole sidebar becomes that
+  workspace's: its home, documents, projects and folders, favorites kept per
+  workspace, and help and settings at the bottom. Today every workspace is
+  listed at once under Workspaces; the switcher would suit people who live in
+  one workspace at a time. Open question: what the sidebar shows before a
+  workspace is chosen.
+
 - **Annotation overlays.** Draw boxes from COCO or YOLO label files on images
   and video frames, for reviewing detection datasets and model output.
 - **Side-by-side compare** of two images, two videos in sync, or two text files

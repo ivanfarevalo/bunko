@@ -1340,7 +1340,7 @@ with sync_playwright() as p:
     )
     check(
         "they're listed under Files",
-        tab.locator("#files-head .title").inner_text() == "Files",
+        tab.locator("#files-head .title").text_content() == "Files",
     )
     check(
         "each shows the folder it serves",
@@ -1438,7 +1438,7 @@ with sync_playwright() as p:
     heads = tab.locator("#library .place-head").all_inner_texts()
     check(
         "workspaces and projects are sections, above Files",
-        [text.rstrip("0123456789\n ") for text in heads] == ["Workspaces", "Projects"]
+        [text.rstrip("0123456789\n ").title() for text in heads] == ["Workspaces", "Projects"]
         and tab.locator("#files-head").is_visible(),
         heads,
     )
@@ -1453,16 +1453,20 @@ with sync_playwright() as p:
         == "true",
     )
 
-    def left(selector):
-        return tab.locator(selector).first.locator(".chev").bounding_box()["x"]
+    def left(selector, part=".chev"):
+        return tab.locator(selector).first.locator(part).bounding_box()["x"]
 
     workspace_x = left("#library .row.group[data-group='ws:team']")
     projects_x = left("#library .row.group[data-group='ws:team:projects']")
     check(
         "rows sit one level in from their section and their grouping",
-        left("[data-section=workspaces]") < workspace_x < projects_x
-        and left("#files-head") < left("#tree .row"),
+        left("[data-section=workspaces]", ".title") < workspace_x < projects_x
+        and left("#files-head", ".title") < left("#tree .row"),
         (workspace_x, projects_x),
+    )
+    check(
+        "a section's arrow is on the right, a grouping's on the left",
+        left("[data-section=workspaces]") > 200 and workspace_x < 60,
     )
     tab.locator("#library .row.group[data-group='ws:team:projects']").click()
     tab.locator("#library .row.group[data-group='ws:team:p:app']").click()
