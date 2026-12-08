@@ -171,6 +171,12 @@ A document about several projects of a workspace goes to the workspace
   Save the answer: `bunko doc workspace add NAME PROJECT [OTHER…]` (it starts a
   new workspace), or `bunko doc project PROJECT --alone`. End with the
   workspace's link, where it can be changed later.
+- **The home folder** (in a workspace, or as a project): Bunko refuses it
+  until the user agrees. Ask once, plainly: "Show your whole home folder in
+  Bunko? Everyone who can reach your Bunko server can read your files there;
+  dotfiles such as .ssh stay hidden." Name who that is (`bunko servers` shows
+  the address; `127.0.0.1`/`localhost` is just this machine). Only on a yes,
+  run the command again with `--allow-home`. `/` is never allowed.
 - `in: experiment`: the work is inside an experiment; the document goes there.
 
 **Experiments.** For a new experiment, run
@@ -190,12 +196,13 @@ starting a new experiment with its layout's folders and files) and the
 document file, and never overwrites one. Read its output:
 
 - `link`: give it to the user now. Bunko reloads the page as you write, so
-  they can watch it fill in. If it's null, no Bunko serves the library yet:
-  offer to serve it. `bunko LIBRARY` adds it to the user's running server, or
-  starts one, and prints the link. Ask first, and say who will be able to read
-  it: everyone who can reach that server (`bunko servers` shows its address;
-  a `127.0.0.1`/`localhost` one is just this machine). For a folder that
-  should stay apart, `bunko --server NAME FOLDER` runs a separate server.
+  they can watch it fill in. Every Bunko server shows the library, so if it's
+  null, no server is running (or one runs Bunko from before 0.9): offer to
+  start one, `bunko up`, or restart the old one. Ask first, and say who will
+  be able to read it: everyone who can reach that server, which shows the
+  library's projects and their repositories (`bunko servers` shows its
+  address; a `127.0.0.1`/`localhost` one is just this machine). For a folder
+  that should stay apart, `bunko --server NAME FOLDER` runs a separate server.
 - `new_project: true`: the first document for this project. Tell the user
   once, in a sentence or two, where its documents are (`folder`), that
   nothing was written into the repository, and that they can ask for a

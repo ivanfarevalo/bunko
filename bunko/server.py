@@ -8,6 +8,7 @@ and routes with the URL hash (/#/a/b.md). Its assets and API sit under
 
 from __future__ import annotations
 
+import contextlib
 import email.utils
 import hashlib
 import json
@@ -108,6 +109,7 @@ ENDPOINTS = {
     "search": "api_search",
     "grep": "api_grep",
     "places": "api_places",
+    "library": "api_library",
 }
 # These take ?path= and receive the resolved path and its stat result.
 PATH_ENDPOINTS = {
@@ -267,9 +269,8 @@ class Handler(BaseHTTPRequestHandler):
         referer = urlsplit(self.headers.get("Referer") or "")
         name = self.root.first
         if referer.netloc == self.headers.get("Host"):
-            first = unquote(referer.path).lstrip("/").split("/", 1)[0]
-            if first in self.root.roots:
-                name = first
+            with contextlib.suppress(Blocked):
+                name = self.root.split(unquote(referer.path))[0]
         target = "/" + quote(name) + "/" + url.path.lstrip("/")
         return target + ("?" + url.query if url.query else "")
 
@@ -378,6 +379,7 @@ class Handler(BaseHTTPRequestHandler):
                 "name": self.root.first if len(self.root.roots) == 1 else "Bunko",
                 "host": socket.gethostname(),
                 "hidden": self.root.show_hidden,
+                "library": bool(self.root.catalog),
                 "manage": self.may_manage(),
                 "access": {"mode": self.access.mode, "user": self.user},
                 "features": {
@@ -408,6 +410,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.places:
             return self.not_found()
         return self.send_json(self.places.view(self.login))
+
+    def api_library(self, query: dict) -> None:
+        """The library's projects and workspaces, for the sidebar's sections."""
+        catalog = self.root.catalog
+        if not catalog:
+            return self.not_found()
+        return self.send_json({"library": catalog.library, **catalog.view})
 
     def api_stat(self, real: str, info, query: dict) -> None:
         kind = "dir" if stat.S_ISDIR(info.st_mode) else "file"
@@ -538,8 +547,9 @@ class Handler(BaseHTTPRequestHandler):
     def list_dir(self, real: str) -> list:
         entries = []
         with os.scandir(real) as scan:
+            top = real == self.serving.real
             for entry in scan:
-                if not self.serving.visible(entry.name):
+                if not self.serving.visible(entry.name, top):
                     continue
                 try:
                     info = entry.stat()

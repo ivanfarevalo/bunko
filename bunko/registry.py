@@ -27,15 +27,23 @@ def _record_path(pid: int) -> str:
 
 
 def register(
-    workspaces: list, show_hidden: bool, bind: str, port: int, url: str, server: str = "default"
+    workspaces: list,
+    show_hidden: bool,
+    bind: str,
+    port: int,
+    url: str,
+    server: str = "default",
+    library=(),
 ) -> str:
-    """Record this process's server and its workspaces ([(name, folder), ...]), and return the record's path."""
+    """Record this process's server and its workspaces ([(name, folder), ...]), and the library folders it shows
+    (the same shape), and return the record's path."""
     path = _record_path(os.getpid())
     record = {
         "pid": os.getpid(),
         "server": server,
         "root": workspaces[0][1],  # read by Bunko before 0.6, which serves one folder
         "workspaces": [{"name": name, "root": root} for name, root in workspaces],
+        "library": [{"name": name, "root": root} for name, root in library],
         "hidden": show_hidden,
         "bind": bind,
         "port": port,
@@ -128,7 +136,7 @@ def _served(records: list):
     for record in records:
         listed = record.get("workspaces")
         if listed:
-            for workspace in listed:
+            for workspace in listed + record.get("library", []):
                 yield record, workspace["name"], workspace["root"]
         else:  # a server from before workspaces
             yield record, None, record["root"]

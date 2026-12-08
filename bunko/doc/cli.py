@@ -11,6 +11,7 @@ import json
 import os
 import sys
 
+from ..paths import HOME_WARNING, reach
 from . import check as checker
 from . import config, defaults, library, sample, themes, workspace
 from .config import ConfigError, Settings
@@ -229,6 +230,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="projects (a repository, or a project's library folder) or other folders",
     )
+    spaces.add_argument(
+        "--allow-home",
+        action="store_true",
+        help="the user agreed to show their home folder (asked first: everyone who can reach the server sees it)",
+    )
 
     listing = sub.add_parser("list", help="the documents in an experiment or project")
     listing.add_argument(
@@ -241,6 +247,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     project.add_argument("path", nargs="?")
     project.add_argument(
+        "--allow-home",
+        action="store_true",
+        help="the user agreed to show their home folder (asked first: everyone who can reach the server sees it)",
+    )
+    project.add_argument(
         "--name", help="its folder's name in the library (default: the repository's)"
     )
     member = project.add_mutually_exclusive_group()
@@ -248,6 +259,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--workspace", metavar="NAME", help="put it in this workspace (started if new)"
     )
     member.add_argument("--alone", action="store_true", help="in no workspace, and don't ask again")
+    shown = project.add_mutually_exclusive_group()
+    shown.add_argument(
+        "--hide-worktrees",
+        action="store_true",
+        help="show only its documents in Bunko, not its repository's checkouts",
+    )
+    shown.add_argument(
+        "--show-worktrees", action="store_true", help="show its repository's checkouts again"
+    )
 
     render = sub.add_parser("render", help="render a page from a JSON spec (for builder scripts)")
     render.add_argument("spec", nargs="?", default="-", help="spec file, or - for standard input")
@@ -597,6 +617,7 @@ def cmd_project(args) -> None:
     top = (
         repo if (repo and (not given or os.path.realpath(given) == repo)) else given or os.getcwd()
     )
+    _check_reach(top, args.allow_home)
     folder, created = library.add_project(lib, top, args.name)
     made = workspace.create(workspace.at(folder, "project"), folder)
     out = {
@@ -611,8 +632,31 @@ def cmd_project(args) -> None:
         out.update({key: value for key, value in joined.items() if key != "project"})
     elif args.alone:
         out["workspace"] = _join(folder, False)["workspace"]
+    if args.hide_worktrees or args.show_worktrees:
+        path = os.path.join(folder, library.FILE)
+        record = library.read(path)
+        if args.hide_worktrees:
+            record["worktrees"] = False
+        else:
+            record.pop("worktrees", None)
+        library.write(path, record)
+    out["worktrees"] = library.read(os.path.join(folder, library.FILE)).get("worktrees", True)
     out["link"] = workspace.link(folder)
     emit(out)
+
+
+def _check_reach(path: str, allowed: bool) -> None:
+    """Bunko shows what the library names, so never the filesystem root, and the home folder only with a yes."""
+    how = reach(path)
+    if how == "everything":
+        raise ConfigError(
+            f"{path} holds every home folder: Bunko won't show it. Name the folders you need."
+        )
+    if how == "home" and not allowed:
+        raise ConfigError(
+            HOME_WARNING.format(path=path)
+            + " Ask the user whether that's all right; if they say yes, run this again with --allow-home."
+        )
 
 
 def _members(lib: str, name: str) -> dict:
@@ -658,6 +702,8 @@ def cmd_workspace(args) -> None:
         path = os.path.abspath(os.path.expanduser(given))
         if not os.path.isdir(path):
             raise ConfigError(f"No folder {path}")
+        if args.action == "add":
+            _check_reach(path, args.allow_home)
         project = library.in_library(lib, path, library.PROJECTS)
         repo = workspace.git_root(path)
         if not project:

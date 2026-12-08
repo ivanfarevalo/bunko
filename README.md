@@ -100,6 +100,9 @@ that add thumbnails (ffmpeg) and fast content search (ripgrep).
   writes up your work (a results report, a status update, an explainer, a
   proposal) as an HTML page in a consistent theme and folder layout, checks it,
   and hands you the link. Kinds, layouts, and themes are yours to change.
+- **Your projects, in one place.** The sidebar shows your workspaces and
+  projects: each project's documents, and its repository's checkouts, every
+  git worktree included.
 - **Links from the command line.** `bunko link report.html` prints the URL
   that opens it, so scripts and AI agents can hand you a clickable link.
 - **Access control.** Tailscale identity (recommended) or an access token.

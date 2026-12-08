@@ -13,10 +13,11 @@ import time
 
 from . import __version__, registry, saved
 from .access import Access, TokenStore, is_loopback
+from .catalog import Catalog, find_library
 from .contents import ContentSearch
 from .index import SearchIndex
 from .media import Prober, Thumbnails
-from .paths import Root, Workspaces, workspace_name
+from .paths import HOME_WARNING, Root, Workspaces, reach, workspace_name
 from .places import Places
 from .server import DEFAULT_PORT, Server, bind, make_handler
 
@@ -64,6 +65,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="address to listen on (default: 127.0.0.1, this machine only; 0.0.0.0 for every network)",
     )
     parser.add_argument("--hidden", action="store_true", help="also show and serve dotfiles")
+    parser.add_argument(
+        "--allow-home",
+        action="store_true",
+        help="serve your home folder without asking first",
+    )
+    parser.add_argument(
+        "--no-library",
+        action="store_true",
+        help="don't show your Bunko library's projects and workspaces (and their repositories)",
+    )
     parser.add_argument(
         "--temp",
         action="store_true",
@@ -206,6 +217,8 @@ def serve(argv, adding: bool = True) -> None:
 
     adding=False is `bunko up`: start with the saved workspaces only, or say where the server already runs."""
     args = parse_args(argv)
+    if adding:
+        check_reach(args.directories or ["."], args.allow_home)
     try:
         name = saved.server_name(args.server)
         if not adding and args.directories:
@@ -240,7 +253,10 @@ def serve(argv, adding: bool = True) -> None:
 
     def record_now():
         served = [(key, root.real) for key, root in handler.root.roots.items()]
-        return registry.register(served, args.hidden, args.bind, port, url, server=name)
+        library = [(key, root.real) for key, root in handler.root.library_roots().items()]
+        return registry.register(
+            served, args.hidden, args.bind, port, url, server=name, library=library
+        )
 
     record = record_now()
     threading.Thread(
@@ -257,6 +273,26 @@ def serve(argv, adding: bool = True) -> None:
         saved.drop_temp(name)
         server.server_close()
     return None
+
+
+def check_reach(folders, allowed: bool, ask=input) -> None:
+    """Refuse the filesystem root, and folders holding the home folder; serve the home folder itself only once
+    the user says yes (or passed --allow-home)."""
+    for given in folders:
+        how = reach(given)
+        if how == "everything":
+            sys.exit(
+                f"bunko: won't serve {os.path.abspath(os.path.expanduser(given))}: it holds every home folder. "
+                "Serve your own, or the folders you need."
+            )
+        if how != "home" or allowed:
+            continue
+        warning = HOME_WARNING.format(path=os.path.expanduser("~"))
+        if not sys.stdin.isatty():
+            sys.exit(f"bunko: {warning} To serve it anyway, run again with --allow-home.")
+        print(warning, "`bunko servers` shows who can reach it.", file=sys.stderr)
+        if ask("Serve it? [y/N] ").strip().lower() not in ("y", "yes"):
+            sys.exit("bunko: not served")
 
 
 def describe(name: str) -> str:
@@ -296,7 +332,8 @@ def add_to_running(name: str, record: dict, args) -> None:
 
 
 def watch_saved(name: str, handler, show_hidden: bool, record_now) -> None:
-    """Keep the running server's workspaces in step with its saved list."""
+    """Keep the running server's workspaces in step with its saved list, and its library sections with the
+    library."""
     path = saved.list_path(name)
 
     def stamp():
@@ -306,8 +343,15 @@ def watch_saved(name: str, handler, show_hidden: bool, record_now) -> None:
             return None
 
     seen = stamp()
+    ticks = 0
     while True:
         time.sleep(0.5)
+        ticks += 1
+        catalog = handler.root.catalog
+        if catalog and ticks % 4 == 0 and catalog.refresh():
+            handler.index.built_at = 0
+            handler.index.refresh()
+            record_now()
         now = stamp()
         if now == seen:
             continue
@@ -424,7 +468,11 @@ def build_server(args, folders=None) -> Server:
             if not os.path.isdir(directory):
                 sys.exit("bunko: not a directory: " + directory)
             folders.append((workspace_name(directory, [name for name, _ in folders]), directory))
-    root = Workspaces(folders, args.hidden)
+    library = None if getattr(args, "no_library", False) else find_library()
+    catalog = Catalog(library, args.hidden) if library else None
+    if catalog:
+        catalog.refresh()
+    root = Workspaces(folders, args.hidden, catalog)
     index = SearchIndex(root)
     tokens = TokenStore(args.token_file) if args.token else None
     if tokens and args.new_token:

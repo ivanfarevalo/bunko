@@ -2,8 +2,26 @@
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
+
+# Files that hold keys and passwords: never listed or served, like dotfiles, even with --hidden.
+CREDENTIALS = (
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "id_rsa*",
+    "id_ecdsa*",
+    "id_ed25519*",
+    "credentials*.json",
+)
+
+
+def is_credential(name: str) -> bool:
+    lowered = name.lower()
+    return any(fnmatch.fnmatchcase(lowered, pattern) for pattern in CREDENTIALS)
 
 
 class Blocked(Exception):
@@ -15,12 +33,14 @@ class Root:
 
     Paths are relative, slash-separated, and checked by `resolve` before any
     file is touched. Dotfiles stay hidden unless `show_hidden` is set, including
-    when a symlink points at one.
+    when a symlink points at one. Credential files always stay hidden, and so do
+    the names in `hide` at the top.
     """
 
-    def __init__(self, path: str, show_hidden: bool = False):
+    def __init__(self, path: str, show_hidden: bool = False, hide=()):
         self.real = os.path.realpath(path)
         self.show_hidden = show_hidden
+        self.hide = frozenset(hide)
 
     def allowed_target(self, real: str) -> bool:
         """Whether a symlink may land on `real`.
@@ -42,26 +62,32 @@ class Root:
             raise Blocked(rel)
         if not self.show_hidden and any(part.startswith(".") for part in parts):
             raise Blocked(rel)
+        if any(is_credential(part) for part in parts) or (parts and parts[0] in self.hide):
+            raise Blocked(rel)
         real = os.path.realpath(os.path.join(self.real, *parts))
         if not self.allowed_target(real):
             raise Blocked(rel)
         return real
 
-    def visible(self, name: str) -> bool:
-        """Whether a directory entry with this name is listed at all."""
-        return is_utf8(name) and (self.show_hidden or not name.startswith("."))
+    def visible(self, name: str, top: bool = False) -> bool:
+        """Whether a directory entry with this name is listed at all (top: in the root folder itself)."""
+        if not is_utf8(name) or is_credential(name) or (top and name in self.hide):
+            return False
+        return self.show_hidden or not name.startswith(".")
 
 
 class Workspaces:
     """The folders a server serves, each under a short name that's the first segment of every path.
 
     It resolves paths like a Root does, so code that takes a Root takes this too: "notes/a/b.md" is "a/b.md" in
-    the workspace named "notes". The empty path is the list of workspaces, not a folder.
+    the workspace named "notes". The empty path is the list of workspaces, not a folder. A catalog adds the
+    library's folders, under names of three or four segments that start with "_" (see catalog.py).
     """
 
-    def __init__(self, folders, show_hidden: bool = False):
+    def __init__(self, folders, show_hidden: bool = False, catalog=None):
         self.show_hidden = show_hidden
         self.roots = {}
+        self.catalog = catalog
         for name, path in folders:
             self.roots[name] = Root(path, show_hidden)
 
@@ -73,32 +99,73 @@ class Workspaces:
     def first(self) -> str:
         return next(iter(self.roots))
 
+    def library_roots(self) -> dict:
+        return self.catalog.roots if self.catalog else {}
+
+    def searchable(self) -> list:
+        """(name, Root) for every folder search covers: the served ones, then the library's."""
+        library = self.library_roots()
+        wanted = self.catalog.searchable if self.catalog else set()
+        return list(self.roots.items()) + [
+            (name, root) for name, root in library.items() if name in wanted
+        ]
+
+    def get(self, name: str) -> Root:
+        return self.roots.get(name) or self.library_roots()[name]
+
     def split(self, path: str):
-        """(name, rest of the path) for a path whose first segment is a workspace, or Blocked."""
+        """(name, rest of the path) for a path that starts with a workspace's name, or Blocked."""
         parts = [part for part in str(path).split("/") if part not in ("", ".")]
-        if not parts or parts[0] not in self.roots:
-            raise Blocked(path)
-        return parts[0], "/".join(parts[1:])
+        if parts and parts[0] in self.roots:
+            return parts[0], "/".join(parts[1:])
+        library = self.library_roots()
+        for size in (4, 3):
+            name = "/".join(parts[:size])
+            if len(parts) >= size and name in library:
+                return name, "/".join(parts[size:])
+        raise Blocked(path)
 
     def root_of(self, path: str) -> Root:
-        return self.roots[self.split(path)[0]]
+        return self.get(self.split(path)[0])
 
     def resolve(self, path: str) -> str:
         name, rest = self.split(path)
-        return self.roots[name].resolve(rest)
+        return self.get(name).resolve(rest)
 
     def find(self, real: str):
         """(name, path inside it) for the innermost workspace holding a real path, or None."""
         best = None
-        for name, root in self.roots.items():
+        everything = {**self.library_roots(), **self.roots}
+        for name, root in everything.items():
             try:
                 inside = os.path.commonpath([root.real, real]) == root.real
             except ValueError:
                 continue
-            if inside and (best is None or len(root.real) > len(self.roots[best[0]].real)):
+            if inside and (best is None or len(root.real) > len(everything[best[0]].real)):
                 rest = os.path.relpath(real, root.real)
                 best = (name, "" if rest == "." else rest.replace(os.sep, "/"))
         return best
+
+
+HOME_WARNING = (
+    "{path} is your home folder: everyone who can reach your Bunko server could read your files there "
+    "(dotfiles such as .ssh, and credential files, stay hidden)."
+)
+
+
+def reach(path) -> str | None:
+    """How far serving a folder reaches: "home" for the home folder itself, "everything" for the filesystem
+    root or a folder holding the home folder (which holds other people's too), None for any other folder."""
+    real = os.path.realpath(os.path.expanduser(str(path)))
+    home = os.path.realpath(os.path.expanduser("~"))
+    if real == home:
+        return "home"
+    if real == os.path.realpath(os.sep):
+        return "everything"
+    try:
+        return "everything" if os.path.commonpath([real, home]) == real else None
+    except ValueError:
+        return None
 
 
 def workspace_name(path: str, taken=()) -> str:

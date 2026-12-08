@@ -25,5 +25,31 @@ export function setHome(name) {
 
 export const homePath = () => home;
 
-export const visiblePath = (path) =>
-  home && path.startsWith(`${home}/`) ? path.slice(home.length + 1) : path === home ? "" : path;
+// The library's folders sit under _projects/ and _workspaces/ (see catalog.py): each is three segments
+// (<kind>/<name>/documents) or four (<kind>/<name>/worktrees|folder|folders/<folder>).
+export const isLibrary = (path) => /^_(projects|workspaces)\//.test(path);
+
+export function libraryRoot(path) {
+  if (!isLibrary(path)) return null;
+  const parts = path.split("/");
+  const size = parts[2] === "documents" ? 3 : 4;
+  if (parts.length < size) return null;
+  return {
+    root: parts.slice(0, size).join("/"),
+    rest: parts.slice(size).join("/"),
+    kind: parts[0] === "_projects" ? "project" : "workspace",
+    owner: parts[1],
+    part: parts[2],
+    folder: size === 4 ? parts[3] : null,
+    label: parts[2] === "documents" ? "Documents" : parts[3],
+  };
+}
+
+export function visiblePath(path) {
+  if (isLibrary(path)) {
+    const info = libraryRoot(path);
+    if (!info) return path.split("/")[1] || "";
+    return `${info.owner} › ${info.label}${info.rest ? `/${info.rest}` : ""}`;
+  }
+  return home && path.startsWith(`${home}/`) ? path.slice(home.length + 1) : path === home ? "" : path;
+}

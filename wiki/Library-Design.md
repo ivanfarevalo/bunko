@@ -1,7 +1,8 @@
 # Design: the library, projects, and workspaces
 
 Status: **agreed 2026-12-06** with Ivan, after review (settings and "Other
-folders" settled 2026-12-07). Replaces the in-repo Bunko folder of 0.7.
+folders" settled 2026-12-07). Replaces the in-repo Bunko folder of 0.7. Built:
+the library in 0.8, the browser sections in 0.9.
 
 ## Why
 
@@ -149,25 +150,55 @@ to their workspace.
 
 ### In the browser
 
-The sidebar shows the current workspace, with a picker to switch:
+Built in 0.9. The sidebar gets sections like Recent and Favorites, above
+Files:
 
 ```
-Resideo ▾
-├── Projects
-│   ├── rvp-analytics
-│   │   ├── Documents          ~/Bunko/projects/rvp-analytics
-│   │   ├── Files              the main checkout
-│   │   └── Worktrees
-│   │       └── quick-test     from git worktree list; appears and goes live
-│   └── mltk
-├── Folders
-│   └── iarevalo-experiments
-└── Documents                  ~/Bunko/workspaces/resideo
+Recent
+Favorites
+◇ Resideo ▾                   the workspace last picked; ▾ switches
+  Documents                   ~/Bunko/workspaces/resideo
+  Projects 2
+    rvp-analytics
+      Documents               ~/Bunko/projects/rvp-analytics
+      Worktrees 2
+        main         master   the main checkout
+        quick-test   quick    from git worktree list; appears and goes live
+    mltk
+  Folders 1
+    iarevalo-experiments
+Projects 3                    every project, in a workspace or not
+Files                         the served folders ("Other folders")
 ```
 
-Worktrees are found with `git worktree list`, not by showing hidden folders
-(Claude Code's live in `.claude/worktrees/`), and are refreshed as they come
-and go. They're read-only, like everything Bunko serves.
+- **Names look like headings; folders look like files.** A workspace,
+  Projects, a project, Worktrees, and Folders are groupings, drawn in the
+  muted heading style with no folder icon, and aren't links. Documents, each
+  worktree, and each folder are real folders: links, with the file tree
+  below them.
+- **A project appears in both places**, under its workspace and under
+  Projects. Bunko is read-only, so showing it twice is harmless.
+- **Worktrees, not "Code":** the main checkout is the first worktree. A
+  project without git shows its own folder, under its name, instead.
+- **Paths** no served folder can have (their names never start with `_`):
+  `_projects/<project>/documents/…`, `_projects/<project>/worktrees/<tree>/…`,
+  `_workspaces/<name>/documents/…`, `_workspaces/<name>/folders/<folder>/…`.
+  Breadcrumbs show the project or workspace as a name, not a link.
+- **Every server shows its owner's library**, refreshed every two seconds;
+  `--no-library` turns it off, and `bunko doc project --hide-worktrees`
+  keeps one repository out. The running server records these folders, so
+  `bunko link` and `bunko doc` links reach them.
+- **Guards**, since agents write the library: no folder named in it (a
+  project's repository or folder, a workspace's folders) may be `/` or a
+  folder holding the home folder. The home folder itself is allowed after a
+  yes (agreed 2026-12-07: handy on a laptop): `bunko ~` asks in the terminal,
+  and the `bunko doc` commands that record a folder refuse it without
+  `--allow-home`, so the agent asks the user first. `bunko.json` is hidden.
+- **Two kinds of workspace folder:** its own folder in the library
+  (`workspaces/<name>/`, shown as Documents), and the folders it lists from
+  anywhere on disk (shown under Folders), which stay where they are.
+- Search covers documents, workspace folders, and each main checkout (not the
+  other worktrees, which would repeat it).
 
 **Experiments** in a project or a workspace start in its library folder,
 `experiments/<date>_<name>/`. The folder is made with the first experiment,
@@ -218,9 +249,9 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
    to the repository as notes; named workspaces as lists, with
    `bunko workspace` commands and the once-per-project question; 0.7's
    in-repository folder and worktree copying removed; the skill and docs.
-2. **0.9, workspaces in the browser.** The sidebar's picker, Projects
-   (Documents, Files, Worktrees), Folders, Other folders, and Documents;
-   credential files hidden; search skipping heavy folders.
+2. **0.9, workspaces in the browser.** The workspace section with its
+   picker, Projects (Documents, Worktrees), Folders, and Documents; Files for
+   served folders; credential files hidden; search skipping heavy folders.
 
 ## Decided after review
 
@@ -235,6 +266,11 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
   settles the names of today's served folders; an experiments folder in the
   user's own settings covers only work outside projects, repositories, and
   workspaces.
+- 0.9, agreed 2026-12-07: repositories are shown by default; projects are
+  listed under Projects as well as their workspace; one workspace at a time,
+  with a picker; groupings drawn as named sections, distinct from folders;
+  a project's checkouts are all "Worktrees", the main one first, instead of
+  a separate "Code".
 - The library's guard names the repository it found. Found while checking:
   `~` itself was a git repository with no commits (a stray `uv init` from
   2025-11-02), which made every folder in it look like part of a repository.

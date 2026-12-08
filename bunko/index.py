@@ -73,7 +73,7 @@ class SearchIndex:
     def _walk(self, found: list) -> bool:
         """Fill `found` with every workspace's paths, each starting with its name; return True if it stopped at
         MAX_PATHS."""
-        for name, root in self.root.roots.items():
+        for name, root in self.root.searchable():
             found.append((name + "/", name.lower()))
             if self._walk_root(root, name + "/", found):
                 return True
@@ -89,7 +89,7 @@ class SearchIndex:
             except OSError:
                 continue
             for entry in entries:
-                if not root.visible(entry.name):
+                if not root.visible(entry.name, top=real == root.real):
                     continue
                 try:
                     is_dir = entry.is_dir()

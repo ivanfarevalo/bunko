@@ -47,6 +47,7 @@ RECORD = (
     "origin",
     "workspace",
     "folders",
+    "worktrees",
 )  # what a library bunko.json says about itself, not settings
 OLD_KEYS = {"root": "experiments"}  # names before 0.5, still accepted
 

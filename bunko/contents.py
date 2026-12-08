@@ -134,9 +134,7 @@ class ContentSearch:
         for name in self.skip_dirs:
             command += ["--glob", f"!**/{name}/**"]
         roots = {
-            root.real: name
-            for name, root in self.root.roots.items()
-            if not within or name == within
+            root.real: name for name, root in self.root.searchable() if not within or name == within
         }
         command += ["--", query, *roots]
         hits = []
