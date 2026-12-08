@@ -22,13 +22,16 @@ serves. A few small features make Bunko the natural place to read them:
   [Report design](Report-Design.md).
 - **A "Changed recently" section** in the sidebar: files modified in the last
   few hours, so what an agent just wrote is one click away.
-- **Word and Excel in content search.** The text is already extracted for
-  viewing (`bunko/office/`). Content search needs to use it, because ripgrep
-  can't see inside the zip.
+- **Word, Excel and PDF in content search,** with kinds (documents, data,
+  code). Being built; see [Search design](Search-Design.md).
 - **Tag rename and delete in the same in-app box** as favorites, replacing the
   browser's prompt and confirm dialogs.
 
 ## Then: ask your files
+
+The staged plan (tools over MCP, our own agent loop, retrieval, evaluation,
+safety) is in [Agent design](Agent-Design.md); this section is the first
+sketch it grew from.
 
 An **Ask** panel next to search, where you type a question in plain language
 ("which runs used the 480x864 input, and what did they score?") and get an
