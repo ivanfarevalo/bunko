@@ -141,6 +141,8 @@ function projectRows(rows, project, prefix, depth) {
     title: project.repo ? `${project.name}: ${project.repo}` : project.name,
     fill: (inside) => {
       folderRow(rows, project.documents, "Documents", "docs", inside, { title: project.root });
+      if (project.folder)
+        folderRow(rows, project.folder.path, project.folder.name, "folder", inside, { title: project.folder.root });
       if (!project.worktrees.length) return;
       group(rows, `${key}:worktrees`, "Worktrees", inside, {
         count: project.worktrees.length,
@@ -334,6 +336,7 @@ export function libraryReal(path) {
   const roots = [];
   for (const project of state.library.projects) {
     roots.push([project.documents, project.root]);
+    if (project.folder) roots.push([project.folder.path, project.folder.root]);
     for (const worktree of project.worktrees) roots.push([worktree.path, worktree.root]);
   }
   for (const workspace of state.library.workspaces) {

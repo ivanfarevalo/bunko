@@ -26,7 +26,7 @@ export function setHome(name) {
 export const homePath = () => home;
 
 // The library's folders sit under _projects/ and _workspaces/ (see catalog.py): each is three segments
-// (<kind>/<name>/documents) or four (<kind>/<name>/worktrees|folders/<folder>).
+// (<kind>/<name>/documents) or four (<kind>/<name>/worktrees|folder|folders/<folder>).
 export const isLibrary = (path) => /^_(projects|workspaces)\//.test(path);
 
 export function libraryRoot(path) {

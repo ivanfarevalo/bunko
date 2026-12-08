@@ -46,9 +46,9 @@ These apply in every mode:
   your Bunko library, with each repository's checkouts, to everyone it lets
   in. Keep a repository out with `bunko doc project PATH --hide-worktrees`, or
   the whole library with `--no-library`. Because agents write to the library,
-  a project's record can't point the server at just any folder: it shows only
-  real git checkouts, and never your home folder, the filesystem root, or a
-  folder holding either; a workspace's folders follow the same rule.
+  a record in the library (a project's folder, a workspace's folders) can't
+  point the server at your home folder, the filesystem root, or a folder
+  holding either.
 - **Paths can't escape** with `..`, encoded slashes, or null bytes.
 - **Search follows the same rules.** Name and content search apply the same
   checks as file requests, so they can't reveal hidden files either.

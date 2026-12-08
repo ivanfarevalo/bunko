@@ -178,7 +178,8 @@ Files                         the served folders ("Other folders")
   below them.
 - **A project appears in both places**, under its workspace and under
   Projects. Bunko is read-only, so showing it twice is harmless.
-- **Worktrees, not "Code":** the main checkout is the first worktree.
+- **Worktrees, not "Code":** the main checkout is the first worktree. A
+  project without git shows its own folder, under its name, instead.
 - **Paths** no served folder can have (their names never start with `_`):
   `_projects/<project>/documents/…`, `_projects/<project>/worktrees/<tree>/…`,
   `_workspaces/<name>/documents/…`, `_workspaces/<name>/folders/<folder>/…`.
@@ -187,9 +188,12 @@ Files                         the served folders ("Other folders")
   `--no-library` turns it off, and `bunko doc project --hide-worktrees`
   keeps one repository out. The running server records these folders, so
   `bunko link` and `bunko doc` links reach them.
-- **Guards**, since agents write the library: a worktree is shown only if
-  it's a git checkout, and no folder from the library may be the home
+- **Guards**, since agents write the library: no folder named in it (a
+  project's repository or folder, a workspace's folders) may be the home
   folder, `/`, or above either. `bunko.json` is hidden.
+- **Two kinds of workspace folder:** its own folder in the library
+  (`workspaces/<name>/`, shown as Documents), and the folders it lists from
+  anywhere on disk (shown under Folders), which stay where they are.
 - Search covers documents, workspace folders, and each main checkout (not the
   other worktrees, which would repeat it).
 

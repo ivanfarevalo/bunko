@@ -9,7 +9,8 @@ Your workspaces and projects in the sidebar.
   Projects, and Folders; and every project. They're names, drawn as headings;
   Documents, each worktree, and each folder are real files.
 - **A project's Worktrees:** its repository's main checkout and every other
-  `git worktree`, appearing and going as they're added and removed. Keep a
+  `git worktree`, appearing and going as they're added and removed. A project
+  without git shows its own folder. Keep a
   repository out with `bunko doc project PATH --hide-worktrees`, or the whole
   library with `bunko --no-library`.
 - **Links into the library.** `bunko doc` and `bunko link` links to library

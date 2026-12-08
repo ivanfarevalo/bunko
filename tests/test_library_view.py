@@ -60,6 +60,7 @@ class LibraryInTheServer(unittest.TestCase):
         (lib / "projects" / "app" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
         write(lib / "projects" / "notes" / "bunko.json", {"repo": str(base / "plain")})  # no git
         (base / "plain").mkdir()
+        (base / "plain" / "idea.md").write_text("# Idea")
         (base / "data").mkdir()
         (base / "data" / "runs.csv").write_text("a,b\n")
         write(
@@ -110,7 +111,8 @@ class LibraryInTheServer(unittest.TestCase):
         self.assertEqual(trees[0][0::2], ("main", True))
         self.assertEqual(trees[1], ("quick-test", "quick", False))
         notes = next(project for project in data["projects"] if project["name"] == "notes")
-        self.assertEqual(notes["worktrees"], [])  # not a git checkout: documents only
+        self.assertEqual(notes["worktrees"], [])  # not a git checkout: its folder instead
+        self.assertEqual(notes["folder"]["path"], "_projects/notes/folder/plain")
         (team,) = data["workspaces"]
         self.assertEqual(
             (team["projects"], [f["name"] for f in team["folders"]]), (["app"], ["data"])
@@ -125,6 +127,8 @@ class LibraryInTheServer(unittest.TestCase):
         self.assertEqual(status, 200)
         status, _ = self.get("/_workspaces/team/folders/data/runs.csv")
         self.assertEqual(status, 200)
+        status, body = self.get("/_projects/notes/folder/plain/idea.md")
+        self.assertEqual((status, body), (200, b"# Idea"))
         _, listing = self.api("list", path="_projects/app/documents")
         self.assertEqual(
             [entry["name"] for entry in listing["entries"]], ["docs"]
@@ -195,6 +199,20 @@ class LibraryInTheServer(unittest.TestCase):
         finally:
             (extra / "bunko.json").unlink()
             extra.rmdir()
+
+    def test_a_project_without_git_never_shows_home(self):
+        catalog = Catalog(str(self.lib))
+        path = self.lib / "projects" / "notes" / "bunko.json"
+        record = json.loads(path.read_text())
+        try:
+            with mock.patch.dict(os.environ, {"HOME": str(self.base / "plain")}):
+                catalog.refresh()
+            notes = next(
+                project for project in catalog.view["projects"] if project["name"] == "notes"
+            )
+            self.assertIsNone(notes["folder"])
+        finally:
+            write(path, record)
 
     def test_home_and_root_are_never_shown(self):
         with mock.patch.dict(os.environ, {"HOME": str(self.base / "code")}):

@@ -4,11 +4,12 @@ Each real folder gets a path a served folder can never have (their names never s
 
     _projects/<project>/documents/...          the project's folder in the library
     _projects/<project>/worktrees/<tree>/...   each checkout of its repository, the main checkout ("main") first
+    _projects/<project>/folder/<name>/...      a project without git: its own folder
     _workspaces/<name>/documents/...           a workspace's own folder in the library
     _workspaces/<name>/folders/<folder>/...    the other folders it lists
 
-The library is written by agents as well as people, so a record can't make the server show just any folder: a
-checkout must be a git checkout, and no folder may be the home folder, the filesystem root, or above either.
+The library is written by agents as well as people, so a record can't make the server show just any folder: no
+folder may be the home folder, the filesystem root, or above either.
 """
 
 from __future__ import annotations
@@ -62,9 +63,8 @@ class Catalog:
         self.library = library
         self.show_hidden = show_hidden
         self.roots: dict = {}
-        self.searchable: set = (
-            set()
-        )  # roots search covers: not the extra worktrees, which repeat the main one
+        # The roots search covers: not the extra worktrees, which repeat the main one.
+        self.searchable: set = set()
         self.view = {"projects": [], "workspaces": []}
         self._trees: dict = {}
 
@@ -78,22 +78,31 @@ class Catalog:
             documents = f"{PROJECTS}/{name}/documents"
             roots[documents] = Root(folder, self.show_hidden, hide)
             searchable.add(documents)
-            trees = []
+            trees, own = [], None
+            repo = record.get("repo")
             if record.get("worktrees", True) is not False:
-                for tree in self.worktrees(record.get("repo")):
+                for tree in self.worktrees(repo):
                     key = f"{PROJECTS}/{name}/worktrees/{tree['name']}"
                     roots[key] = Root(tree["root"], self.show_hidden)
                     if tree["main"]:
                         searchable.add(key)
                     trees.append({**tree, "path": key})
+                if not trees and servable(repo) and not os.path.exists(os.path.join(repo, ".git")):
+                    # A project without git: its folder, under its own name.
+                    label = workspace_name(repo)
+                    key = f"{PROJECTS}/{name}/folder/{label}"
+                    roots[key] = Root(repo, self.show_hidden)
+                    searchable.add(key)
+                    own = {"name": label, "path": key, "root": os.path.abspath(repo)}
             projects.append(
                 {
                     "name": name,
                     "workspace": record.get("workspace") or None,
                     "documents": documents,
                     "root": folder,
-                    "repo": record.get("repo"),
+                    "repo": repo,
                     "worktrees": trees,
+                    "folder": own,
                 }
             )
         workspaces = []

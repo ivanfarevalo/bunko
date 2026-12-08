@@ -45,12 +45,14 @@ as sections of the sidebar above Files:
   Projects, and its other Folders;
 - **Projects**: every project, in a workspace or not. Each has its Documents
   (its folder in the library) and its Worktrees: the repository's main
-  checkout first, then every other `git worktree`, as they come and go.
+  checkout first, then every other `git worktree`, as they come and go. A
+  project without git shows its own folder instead.
 
 The sections are names, not folders, and look like headings; Documents, each
 worktree, and each folder are real files. They live at paths no served folder
 can have: `/#/_projects/<project>/documents/…`,
 `/#/_projects/<project>/worktrees/<worktree>/…`,
+`/#/_projects/<project>/folder/<folder>/…` (a project without git),
 `/#/_workspaces/<workspace>/documents/…`, and
 `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
 `bunko doc` links point there. Name search covers documents, folders, and each
