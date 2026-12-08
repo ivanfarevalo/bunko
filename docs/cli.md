@@ -41,8 +41,8 @@ projects and workspaces in your Bunko library (`~/Bunko`, see
 [documents.md](documents.md#the-library-projects-workspaces-and-experiments)),
 as sections of the sidebar above Files:
 
-- **the workspace** you last picked (▾ switches), with its own Documents, its
-  Projects, and its other Folders;
+- **Workspaces**: each workspace, with its own Documents, its Projects, and
+  its other Folders;
 - **Projects**: every project, in a workspace or not. Each has its Documents
   (its folder in the library) and its Worktrees: the repository's main
   checkout first, then every other `git worktree`, as they come and go. A

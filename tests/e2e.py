@@ -1413,8 +1413,8 @@ with sync_playwright() as p:
     tab.wait_for_selector("#library .library-section")
     heads = tab.locator("#library .place-head").all_inner_texts()
     check(
-        "the workspace and the projects are sections, above Files",
-        [text.split("\n")[0].strip() for text in heads] == ["team", "Projects"]
+        "workspaces and projects are sections, above Files",
+        [text.rstrip("0123456789\n ") for text in heads] == ["Workspaces", "Projects"]
         and tab.locator("#files-head").is_visible(),
         heads,
     )
@@ -1423,11 +1423,28 @@ with sync_playwright() as p:
         tab.locator("#library .row.group").count() >= 2
         and tab.locator("#library a.row[data-path='_projects/app/worktrees/main']").count() == 0,
     )
+    check(
+        "the first workspace with something in it starts open",
+        tab.locator("#library .row.group[data-group='ws:team']").get_attribute("aria-expanded")
+        == "true",
+    )
+
+    def left(selector):
+        return tab.locator(selector).first.locator(".chev").bounding_box()["x"]
+
+    workspace_x = left("#library .row.group[data-group='ws:team']")
+    projects_x = left("#library .row.group[data-group='ws:team:projects']")
+    check(
+        "rows sit one level in from their section and their grouping",
+        left("[data-section=workspaces]") < workspace_x < projects_x
+        and left("#files-head") < left("#tree .row"),
+        (workspace_x, projects_x),
+    )
     tab.locator("#library .row.group[data-group='ws:team:projects']").click()
     tab.locator("#library .row.group[data-group='ws:team:p:app']").click()
     tab.locator("#library .row.group[data-group='ws:team:p:app:worktrees']").click()
     trees = tab.locator(
-        "#library .library-section[data-workspace=team] a.row[data-path*='/worktrees/']"
+        "#library [data-section-key=workspaces] a.row[data-path*='/worktrees/']"
     ).all_inner_texts()
     check(
         "a project shows its documents and worktrees, the main checkout first",

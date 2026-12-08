@@ -321,6 +321,11 @@ kbd {
   text-align: left;
 }
 /* The library's sections: groupings look like headings, not folders */
+/* Rows under a section's heading sit one level in from it */
+#library,
+#files-head:not([hidden]) + #tree {
+  --base: 1;
+}
 .row.group {
   color: var(--muted);
   font-size: 12.5px;
@@ -350,43 +355,10 @@ kbd {
   width: 13px;
   height: 13px;
 }
-.pick-workspace {
-  margin-left: auto;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 4px;
-  color: var(--muted);
-}
-.pick-workspace:hover {
-  background: var(--active);
-  color: var(--text);
-}
-#workspace-menu .pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 6px;
-  text-align: left;
-}
-#workspace-menu .pick:hover,
-#workspace-menu .pick.sel {
-  background: var(--hover);
-}
-#workspace-menu .pick.sel {
-  font-weight: 600;
-}
 .crumb-group {
   padding: 2px 5px;
   color: var(--muted);
   flex: none;
-}
-#workspace-menu {
-  bottom: auto;
-  width: 240px;
-  padding: 10px;
 }
 .place-row.missing {
   color: var(--faint);
@@ -563,7 +535,7 @@ kbd {
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 6px 0 calc(4px + var(--d, 0) * 16px);
+  padding: 0 6px 0 calc(4px + (var(--base, 0) + var(--d, 0)) * 16px);
   border-radius: 6px;
   color: var(--text);
   white-space: nowrap;

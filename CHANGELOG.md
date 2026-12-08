@@ -14,6 +14,9 @@ A name-search index a tenth the size, with a budget you choose.
 - **`--index-memory SIZE`** (256 MB by default) caps the index, and
   **`--no-index`** keeps none: name search then reads the disk for a few
   seconds per search.
+- **The sidebar lists every workspace** under a Workspaces section, in place
+  of one workspace at a time with a picker, and every section and grouping
+  indents what's inside it, Files included.
 - **Each file is indexed once:** library folders inside a served folder (a
   repository, a workspace's folder) no longer add a second copy.
 

@@ -3,7 +3,7 @@
 // each worktree, and each folder are real folders, drawn like the file tree below them.
 
 import { api } from "./api.js";
-import { $, h, placePopover } from "./dom.js";
+import { $, h } from "./dom.js";
 import { icon } from "./icons.js";
 import { appUrl, libraryRoot } from "./paths.js";
 import { places, renderPlaces } from "./places.js";
@@ -29,16 +29,6 @@ export async function loadLibrary() {
   if (JSON.stringify(data) === before) return;
   renderPlaces(); // the Files heading shows once there are sections above it
   renderTree();
-}
-
-// The workspace the section shows: the one last chosen, else the first with something in it.
-function shownWorkspace() {
-  const { workspaces } = state.library;
-  return (
-    workspaces.find((item) => item.name === store.get("workspace", null)) ||
-    workspaces.find((item) => item.projects.length || item.folders.length) ||
-    workspaces[0]
-  );
 }
 
 function toggleGroup(key) {
@@ -185,44 +175,46 @@ function sectionHead(key, title, { count, tools } = {}) {
   );
 }
 
-function pickWorkspace(anchor) {
-  const open = $("#workspace-menu");
-  if (open) {
-    open.remove();
-    return;
-  }
-  const current = shownWorkspace().name;
-  const close = (event) => {
-    if (event && (event.target.closest("#workspace-menu") || anchor.contains(event.target))) return;
-    $("#workspace-menu")?.remove();
-    document.removeEventListener("pointerdown", close, true);
-  };
-  const menu = h(
-    "div",
-    { id: "workspace-menu", class: "popover", role: "menu", "aria-label": "Workspaces" },
-    h("div", { class: "pop-title" }, "Workspaces"),
-    state.library.workspaces.map((workspace) =>
-      h(
-        "button",
-        {
-          class: `pick${workspace.name === current ? " sel" : ""}`,
-          role: "menuitem",
-          onclick: () => {
-            store.set("workspace", workspace.name);
-            close();
-            renderLibrary();
-          },
-        },
-        icon("workspace"),
-        workspace.name,
-      ),
-    ),
-  );
-  document.body.append(menu);
-  placePopover(menu, anchor);
-  document.addEventListener("pointerdown", close, true);
+// The workspace to open the first time the sidebar shows the library: the first with something in it.
+function openFirstWorkspace(workspaces) {
+  if (store.get("libraryOpened", false)) return;
+  const first = workspaces.find((item) => item.projects.length || item.folders.length) || workspaces[0];
+  if (first) groups.add(`ws:${first.name}`);
+  store.set("groups", [...groups]);
+  store.set("libraryOpened", true);
 }
 
+function workspaceRows(rows, workspace, byName, depth) {
+  const key = `ws:${workspace.name}`;
+  group(rows, key, workspace.name, depth, {
+    glyph: "workspace",
+    title: workspace.root,
+    fill: (inside) => {
+      folderRow(rows, workspace.documents, "Documents", "docs", inside, { title: workspace.root });
+      const members = workspace.projects.map((name) => byName.get(name)).filter(Boolean);
+      if (members.length) {
+        group(rows, `${key}:projects`, "Projects", inside, {
+          count: members.length,
+          fill: (deeper) => {
+            for (const project of members) projectRows(rows, project, `${key}:`, deeper);
+          },
+        });
+      }
+      if (workspace.folders.length) {
+        group(rows, `${key}:folders`, "Folders", inside, {
+          count: workspace.folders.length,
+          fill: (deeper) => {
+            for (const folder of workspace.folders)
+              folderRow(rows, folder.path, folder.name, "folder", deeper, { title: folder.root });
+          },
+        });
+      }
+    },
+  });
+}
+
+// Each section's rows sit one level in from its heading (the CSS adds that level), and each grouping's rows one
+// level in from it.
 export function renderLibrary() {
   const box = $("#library");
   const data = state.library;
@@ -233,51 +225,16 @@ export function renderLibrary() {
   const byName = new Map(data.projects.map((project) => [project.name, project]));
   const sections = [];
   if (data.workspaces.length) {
-    const workspace = shownWorkspace();
-    const key = `ws:${workspace.name}`;
+    openFirstWorkspace(data.workspaces);
     const rows = [];
-    if (!places.collapsed.has("workspace")) {
-      folderRow(rows, workspace.documents, "Documents", "docs", 0, { title: workspace.root });
-      const members = workspace.projects.map((name) => byName.get(name)).filter(Boolean);
-      if (members.length) {
-        group(rows, `${key}:projects`, "Projects", 0, {
-          count: members.length,
-          fill: (depth) => {
-            for (const project of members) projectRows(rows, project, `${key}:`, depth);
-          },
-        });
-      }
-      if (workspace.folders.length) {
-        group(rows, `${key}:folders`, "Folders", 0, {
-          count: workspace.folders.length,
-          fill: (depth) => {
-            for (const folder of workspace.folders)
-              folderRow(rows, folder.path, folder.name, "folder", depth, { title: folder.root });
-          },
-        });
-      }
+    if (!places.collapsed.has("workspaces")) {
+      for (const workspace of data.workspaces) workspaceRows(rows, workspace, byName, 0);
     }
-    const several = data.workspaces.length > 1;
-    const picker =
-      several &&
-      h(
-        "button",
-        {
-          class: "pick-workspace",
-          title: "Show another workspace",
-          "aria-label": "Show another workspace",
-          onclick: (event) => {
-            event.stopPropagation();
-            pickWorkspace(event.currentTarget);
-          },
-        },
-        "▾",
-      );
     sections.push(
       h(
         "section",
-        { class: "place library-section", "data-workspace": workspace.name },
-        sectionHead("workspace", [icon("workspace"), h("span", null, workspace.name)], { tools: picker }),
+        { class: "place library-section", "data-section-key": "workspaces" },
+        sectionHead("workspaces", "Workspaces", { count: data.workspaces.length }),
         rows,
       ),
     );
@@ -290,7 +247,7 @@ export function renderLibrary() {
     sections.push(
       h(
         "section",
-        { class: "place library-section" },
+        { class: "place library-section", "data-section-key": "projects" },
         sectionHead("projects", "Projects", { count: data.projects.length }),
         rows,
       ),
@@ -303,18 +260,23 @@ export function renderLibrary() {
 async function revealInLibrary(path, isDir, scroll) {
   const info = libraryRoot(path);
   if (!info || !state.library) return;
-  const workspace = state.library.workspaces.length ? shownWorkspace() : null;
   if (info.kind === "workspace") {
-    if (workspace && workspace.name !== info.owner) store.set("workspace", info.owner);
+    places.collapsed.delete("workspaces");
+    groups.add(`ws:${info.owner}`);
     if (info.part === "folders") groups.add(`ws:${info.owner}:folders`);
   } else {
-    const inWorkspace = workspace?.projects.includes(info.owner);
-    const prefix = inWorkspace ? `ws:${workspace.name}:` : "all:";
+    // Under its workspace when that's open, else in Projects.
+    const project = state.library.projects.find((item) => item.name === info.owner);
+    const home = project?.workspace;
+    const inWorkspace = home && groups.has(`ws:${home}`) && !places.collapsed.has("workspaces");
+    const prefix = inWorkspace ? `ws:${home}:` : "all:";
     if (inWorkspace) groups.add(`${prefix}projects`);
+    else places.collapsed.delete("projects");
     groups.add(`${prefix}p:${info.owner}`);
     if (info.part === "worktrees") groups.add(`${prefix}p:${info.owner}:worktrees`);
   }
   store.set("groups", [...groups]);
+  store.set("placesCollapsed", [...places.collapsed]);
   let dir = info.root;
   const parts = info.rest.split("/").filter(Boolean);
   for (const part of [null, ...(isDir ? parts : parts.slice(0, -1))]) {

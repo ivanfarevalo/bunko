@@ -156,17 +156,19 @@ Files:
 ```
 Recent
 Favorites
-◇ Resideo ▾                   the workspace last picked; ▾ switches
-  Documents                   ~/Bunko/workspaces/resideo
-  Projects 2
-    rvp-analytics
-      Documents               ~/Bunko/projects/rvp-analytics
-      Worktrees 2
-        main         master   the main checkout
-        quick-test   quick    from git worktree list; appears and goes live
-    mltk
-  Folders 1
-    iarevalo-experiments
+Workspaces 2
+  ◇ Resideo                   the first with something in it starts open
+    Documents                 ~/Bunko/workspaces/resideo
+    Projects 2
+      rvp-analytics
+        Documents             ~/Bunko/projects/rvp-analytics
+        Worktrees 2
+          main       master   the main checkout
+          quick-test quick    from git worktree list; appears and goes live
+      mltk
+    Folders 1
+      iarevalo-experiments
+  ◇ kibitz
 Projects 3                    every project, in a workspace or not
 Files                         the served folders ("Other folders")
 ```
@@ -211,7 +213,7 @@ workspace. Search skips `node_modules`, `__pycache__`, and build output.
 
 ### Workspaces and servers
 
-**One server shows all your workspaces;** the picker chooses which you see.
+**One server shows all your workspaces,** each a grouping under Workspaces.
 A separate named server (`bunko --server NAME`) is for a different access
 rule, such as a team server on the tailnet; each person runs their own.
 Quick serving stays as it is: `uvx bunko FOLDER` with no Bunko running serves
