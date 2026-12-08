@@ -78,8 +78,7 @@ Each person on a machine has their own servers.
 | `--hidden` | off | Also list and serve dotfiles |
 | `--temp` | off | Serve the folders only until the server stops, without saving them |
 | `--allow-home` | off | Serve your home folder without asking first (it asks in a terminal, and refuses otherwise) |
-| `--index-memory SIZE` | `256M` | Memory for the name-search index (`128M`, `1G`; a bare number is megabytes). `0` keeps none. |
-| `--no-index` | off | Keep no name-search index: a name search reads the disk instead, for up to 3 seconds |
+| `--no-index` | off | Keep no name-search index: a name search reads the folders instead, for up to 3 seconds |
 | `--no-library` | off | Don't show your library's projects and workspaces, or their repositories |
 | `--name NAME` | from the folder | The workspace's name, for one folder |
 | `--server NAME` | your default server | A named server, with its own port and workspaces |
@@ -89,20 +88,20 @@ Each person on a machine has their own servers.
 | `-v, --verbose` | off | Log every request to stderr |
 | `--version` | | Print the version |
 
-**Name search** (`Ctrl+K`) looks names up in an index the server keeps in
-memory, rebuilt in the background every couple of minutes, so results come
-back instantly. To keep it small:
+**Name search** (`Ctrl+K`) looks names up in an index: an SQLite file on
+disk, not in memory, so the server stays small (about 40 MB with a
+500,000-name index). Each server keeps its own file in `~/.cache/bunko/index/`,
+builds it when it starts, rebuilds it in the background every couple of
+minutes while you search, and deletes it when it stops. As a guide, 500,000
+names take about 70 MB of disk and a search about 50 ms.
 
 - **Crowded folders** (more than 1,000 entries, like a folder of runs, frames,
   or clips) are indexed with their subfolders' names but not their files, and
   not walked into further. They're still there to browse, and Contents search
-  still reads them.
-- **A memory budget**, `--index-memory` (256 MB by default), caps the rest;
-  the sidebar's footer says "(index full)" when it's reached. As a guide, a
-  folder of about 500,000 names takes about 120 MB.
-- **`--no-index`** keeps none: each name search then reads the disk for up to
-  3 seconds and shows what it found, which suits a big folder you seldom
-  search.
+  still reads them. They're walked last, so documents and code are
+  searchable within seconds of starting.
+- **`--no-index`** keeps no file: each name search then reads the folders for
+  up to 3 seconds and shows what it found.
 
 ## Access control
 

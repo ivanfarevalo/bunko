@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from bunko import index as index_module
-from bunko.index import SearchIndex, parse_size
+from bunko.index import SearchIndex
 from bunko.paths import Workspaces
 
 
@@ -36,7 +36,10 @@ class NameIndex(unittest.TestCase):
         self.tmp.cleanup()
 
     def built(self, **options):
-        found = SearchIndex(self.roots, **options)
+        found = SearchIndex(
+            self.roots, path=str(self.base.parent / f"{self.base.name}.db"), **options
+        )
+        self.addCleanup(found.close)
         with mock.patch.object(index_module, "CROWDED", 10):
             found._build()
         return found
@@ -56,36 +59,42 @@ class NameIndex(unittest.TestCase):
         self.assertEqual(found.search("frames"), ["work/frames/"])
         self.assertFalse(found.truncated)
 
-    def test_the_memory_budget_caps_the_index(self):
-        with mock.patch.object(index_module, "BLOCK_CHARS", 64):
-            found = self.built(memory=1)
+    def test_the_index_is_a_file_swapped_on_rebuild_and_deleted_on_close(self):
+        found = self.built()
+        self.assertTrue(os.path.getsize(found.path) > 0)
+        self.assertEqual(found.status()["indexed"], found.count)
+        (self.base / "notes" / "later.md").write_text("x")
+        with mock.patch.object(index_module, "CROWDED", 10):
+            found._build()
+        self.assertEqual(found.search("later"), ["work/notes/later.md"])
+        self.assertFalse(os.path.exists(found.path + ".new"))
+        found.close()
+        self.assertFalse(os.path.exists(found.path))
+
+    def test_odd_characters_are_matched_literally(self):
+        (self.base / "notes" / "100%_done.md").write_text("x")
+        found = self.built()
+        self.assertEqual(found.search("100%_"), ["work/notes/100%_done.md"])
+        self.assertEqual(found.search("1%0"), [])
+
+    def test_the_backstop_caps_the_index(self):
+        with mock.patch.object(index_module, "MAX_PATHS", 5):
+            found = self.built()
         self.assertTrue(found.truncated)
-        self.assertLess(found.count, 10)
-        self.assertEqual(found.status()["index"], True)
+        self.assertEqual(found.count, 5)
 
     def test_without_an_index_a_search_reads_the_disk(self):
-        found = SearchIndex(self.roots, memory=0)
+        found = SearchIndex(self.roots, enabled=False)
         self.assertFalse(found.enabled)
         self.assertEqual(found.search("gate plan"), ["work/notes/Gate Plan.md"])
         self.assertEqual(found.status()["index"], False)
         self.assertIn("work/notes/Gate Plan.md", list(found.files()))
 
-    def test_sizes(self):
-        self.assertEqual(parse_size("256M"), 256 * 2**20)
-        self.assertEqual(parse_size("1g"), 2**30)
-        self.assertEqual(parse_size("512MB"), 512 * 2**20)
-        self.assertEqual(parse_size("64"), 64 * 2**20)
-        self.assertEqual(parse_size("0"), 0)
-        with self.assertRaises(ValueError):
-            parse_size("lots")
-
     def test_launch_options(self):
-        from bunko.cli import index_memory, parse_args
+        from bunko.cli import parse_args
 
-        self.assertEqual(index_memory(parse_args(["."])), index_module.DEFAULT_MEMORY)
-        self.assertEqual(index_memory(parse_args([".", "--index-memory", "1G"])), 2**30)
-        self.assertEqual(index_memory(parse_args([".", "--no-index"])), 0)
-        self.assertEqual(index_memory(parse_args([".", "--index-memory", "0"])), 0)
+        self.assertFalse(parse_args(["."]).no_index)
+        self.assertTrue(parse_args([".", "--no-index"]).no_index)
 
 
 class EachFileOnce(unittest.TestCase):

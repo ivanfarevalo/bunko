@@ -2,18 +2,18 @@
 
 ## Unreleased (0.9.1)
 
-A name-search index a tenth the size, with a budget you choose.
+The name-search index moves out of memory, onto disk.
 
-- **The index is kept compactly:** paths as large blocks of text instead of
-  an object per path. On a 2-million-file folder it went from 1.9 GB (and
-  still incomplete) to 115 MB for every name that matters, with searches in
-  10–50 ms.
+- **The index is an SQLite file** in `~/.cache/bunko/index/`, one per server,
+  deleted when it stops. On a folder of 2.4 million files the server went
+  from 1.9 GB of memory (and an incomplete index) to about 40 MB, with a
+  67 MB file and searches in about 50 ms.
 - **Crowded folders** (more than 1,000 entries: runs, frames, clips) are
   indexed with their subfolders' names but not their files, and not walked
-  into. They're still browsable, and Contents search still reads them.
-- **`--index-memory SIZE`** (256 MB by default) caps the index, and
-  **`--no-index`** keeps none: name search then reads the disk for a few
-  seconds per search.
+  into; they're walked last, so documents and code are searchable within
+  seconds. They're still browsable, and Contents search still reads them.
+- **`--no-index`** keeps no index: name search then reads the folders for a
+  few seconds per search.
 - **The sidebar lists every workspace** under a Workspaces section, in place
   of one workspace at a time with a picker, and every section and grouping
   indents what's inside it, Files included.

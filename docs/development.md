@@ -37,7 +37,7 @@ bunko/
   cli.py            command line, `bunko token`; sets up and starts the server
   server.py         HTTP: routing, the API, files with range requests
   paths.py          the served folder and which paths may be read
-  index.py          the in-memory name index for search
+  index.py          the name index for search, an SQLite file
   contents.py       search inside files (ripgrep, or a Python fallback)
   access.py         open, token, and Tailscale-identity access; sign-in pages
   places.py         recent files, favorites, and tags, per user

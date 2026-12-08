@@ -15,7 +15,7 @@ from . import __version__, registry, saved
 from .access import Access, TokenStore, is_loopback
 from .catalog import Catalog, find_library
 from .contents import ContentSearch
-from .index import DEFAULT_MEMORY, SearchIndex, parse_size
+from .index import SearchIndex
 from .media import Prober, Thumbnails
 from .paths import HOME_WARNING, Root, Workspaces, reach, workspace_name
 from .places import Places
@@ -71,15 +71,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="serve your home folder without asking first",
     )
     parser.add_argument(
-        "--index-memory",
-        metavar="SIZE",
-        default=None,
-        help="memory for the name-search index, such as 128M or 1G (default 256M); 0 searches the disk instead",
-    )
-    parser.add_argument(
         "--no-index",
         action="store_true",
-        help="keep no name-search index: a name search reads the disk, for up to a few seconds",
+        help="keep no name-search index on disk: a name search reads the folders instead, for up to a few seconds",
     )
     parser.add_argument(
         "--no-library",
@@ -470,18 +464,6 @@ def access_mode(args) -> str:
     return "tailscale" if args.allow_user else "token" if args.token else "open"
 
 
-def index_memory(args) -> int:
-    if getattr(args, "no_index", False):
-        return 0
-    given = getattr(args, "index_memory", None)
-    if given is None:
-        return DEFAULT_MEMORY
-    try:
-        return parse_size(given)
-    except ValueError as error:
-        sys.exit(f"bunko: --index-memory: {error}")
-
-
 def build_server(args, folders=None) -> Server:
     """Set up the workspaces ([(name, folder)]; by default the folders given), their services, and the socket."""
     if folders is None:
@@ -496,7 +478,7 @@ def build_server(args, folders=None) -> Server:
     if catalog:
         catalog.refresh()
     root = Workspaces(folders, args.hidden, catalog)
-    index = SearchIndex(root, index_memory(args))
+    index = SearchIndex(root, enabled=not getattr(args, "no_index", False))
     tokens = TokenStore(args.token_file) if args.token else None
     if tokens and args.new_token:
         tokens.rotate()
@@ -554,8 +536,8 @@ def print_banner(server: Server, args) -> None:
     notes = ["read-only"]
     if args.hidden:
         notes.append("dotfiles visible")
-    memory = handler.index.memory
-    notes.append(f"name index up to {memory // 2**20} MB" if memory else "no name index")
+    if not handler.index.enabled:
+        notes.append("no name index")
     notes.append(
         {
             "open": "no access control",
