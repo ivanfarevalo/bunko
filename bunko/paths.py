@@ -38,6 +38,7 @@ class Root:
     """
 
     def __init__(self, path: str, show_hidden: bool = False, hide=()):
+        self.given = os.path.abspath(path)
         self.real = os.path.realpath(path)
         self.show_hidden = show_hidden
         self.hide = frozenset(hide)
@@ -103,12 +104,19 @@ class Workspaces:
         return self.catalog.roots if self.catalog else {}
 
     def searchable(self) -> list:
-        """(name, Root) for every folder search covers: the served ones, then the library's."""
-        library = self.library_roots()
+        """(name, Root) for every folder search covers, each file once: the served folders, then the library's
+        folders that aren't inside one already covered (by its path as given, or its real path)."""
         wanted = self.catalog.searchable if self.catalog else set()
-        return list(self.roots.items()) + [
-            (name, root) for name, root in library.items() if name in wanted
-        ]
+        covered = [place for root in self.roots.values() for place in (root.given, root.real)]
+        out = list(self.roots.items())
+        library = sorted(self.library_roots().items(), key=lambda item: len(item[1].real))
+        for name, root in library:
+            places = (root.given, root.real)
+            if name not in wanted or any(_inside(p, folder) for p in places for folder in covered):
+                continue
+            covered.extend(places)
+            out.append((name, root))
+        return out
 
     def get(self, name: str) -> Root:
         return self.roots.get(name) or self.library_roots()[name]
@@ -178,6 +186,13 @@ def workspace_name(path: str, taken=()) -> str:
     while name in taken:
         name, number = f"{base}-{number}", number + 1
     return name
+
+
+def _inside(path: str, folder: str) -> bool:
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:
+        return False
 
 
 def is_utf8(name: str) -> bool:

@@ -176,7 +176,11 @@ export async function runSearch() {
     );
   });
   if (!rows.length) {
-    const hint = data.indexing ? "Still indexing, so more results may appear." : "No files match.";
+    const hint = data.indexing
+      ? "Still indexing, so more results may appear."
+      : data.index === false
+        ? "No files match in the folders read so far."
+        : "No files match.";
     rows.push(h("div", { class: "none-found" }, hint));
   }
   results.replaceChildren(...rows);
@@ -201,6 +205,7 @@ export function showFooter(info) {
   const count = info.indexed.toLocaleString();
   let text = info.indexing ? `Indexing… ${count} items` : `${count} items indexed`;
   if (info.truncated) text += " (index full)";
+  if (info.index === false) text = "Name search reads the disk";
   $("#foot-text").textContent = text;
   $("#foot-text").title =
     (state.config.workspaces || []).map((workspace) => workspace.root).join("\n") || state.config.root;

@@ -56,7 +56,7 @@ can have: `/#/_projects/<project>/documents/…`,
 `/#/_workspaces/<workspace>/documents/…`, and
 `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
 `bunko doc` links point there. Name search covers documents, folders, and each
-repository's main checkout. A project keeps its repository out with
+repository's main checkout, each file once. A project keeps its repository out with
 `bunko doc project PATH --hide-worktrees`; a server keeps the whole library out
 with `--no-library`.
 
@@ -78,6 +78,8 @@ Each person on a machine has their own servers.
 | `--hidden` | off | Also list and serve dotfiles |
 | `--temp` | off | Serve the folders only until the server stops, without saving them |
 | `--allow-home` | off | Serve your home folder without asking first (it asks in a terminal, and refuses otherwise) |
+| `--index-memory SIZE` | `256M` | Memory for the name-search index (`128M`, `1G`; a bare number is megabytes). `0` keeps none. |
+| `--no-index` | off | Keep no name-search index: a name search reads the disk instead, for up to 3 seconds |
 | `--no-library` | off | Don't show your library's projects and workspaces, or their repositories |
 | `--name NAME` | from the folder | The workspace's name, for one folder |
 | `--server NAME` | your default server | A named server, with its own port and workspaces |
@@ -86,6 +88,21 @@ Each person on a machine has their own servers.
 | `--cache-dir DIR` | `~/.cache/bunko` | Where thumbnails are cached |
 | `-v, --verbose` | off | Log every request to stderr |
 | `--version` | | Print the version |
+
+**Name search** (`Ctrl+K`) looks names up in an index the server keeps in
+memory, rebuilt in the background every couple of minutes, so results come
+back instantly. To keep it small:
+
+- **Crowded folders** (more than 1,000 entries, like a folder of runs, frames,
+  or clips) are indexed with their subfolders' names but not their files, and
+  not walked into further. They're still there to browse, and Contents search
+  still reads them.
+- **A memory budget**, `--index-memory` (256 MB by default), caps the rest;
+  the sidebar's footer says "(index full)" when it's reached. As a guide, a
+  folder of about 500,000 names takes about 120 MB.
+- **`--no-index`** keeps none: each name search then reads the disk for up to
+  3 seconds and shows what it found, which suits a big folder you seldom
+  search.
 
 ## Access control
 

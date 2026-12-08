@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased (0.9.1)
+
+A name-search index a tenth the size, with a budget you choose.
+
+- **The index is kept compactly:** paths as large blocks of text instead of
+  an object per path. On a 2-million-file folder it went from 1.9 GB (and
+  still incomplete) to 115 MB for every name that matters, with searches in
+  10–50 ms.
+- **Crowded folders** (more than 1,000 entries: runs, frames, clips) are
+  indexed with their subfolders' names but not their files, and not walked
+  into. They're still browsable, and Contents search still reads them.
+- **`--index-memory SIZE`** (256 MB by default) caps the index, and
+  **`--no-index`** keeps none: name search then reads the disk for a few
+  seconds per search.
+- **Each file is indexed once:** library folders inside a served folder (a
+  repository, a workspace's folder) no longer add a second copy.
+
 ## 0.9.0
 
 Your workspaces and projects in the sidebar.

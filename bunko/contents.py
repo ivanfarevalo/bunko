@@ -187,7 +187,7 @@ class ContentSearch:
         hits = []
         partial = False
         deadline = time.monotonic() + BUDGET
-        for rel, _lowered in list(self.index.paths):
+        for rel in self.index.files(within):
             if prefix and not rel.startswith(prefix):
                 continue
             if rel.endswith("/") or os.path.splitext(rel)[1].lower() in SKIP_EXTS:
