@@ -508,6 +508,13 @@ with sync_playwright() as p:
 
     print("content search")
     page.locator(".search-modes button[data-mode=contents]").click()
+
+    def kinds_on():
+        return page.locator("#search-kinds button.on").all_inner_texts()
+
+    check(
+        "contents searches documents unless told otherwise", kinds_on() == ["Documents"], kinds_on()
+    )
     page.locator("#q").fill("duplicate heading")
     wait_js("document.querySelector('#results .snip') !== null")
     snippet = page.locator("#results .snip").first
@@ -524,6 +531,12 @@ with sync_playwright() as p:
         "?line=" in page.url and page.locator("mark.find").count() >= 1,
     )
     page.locator("#q").fill("step=777 loss")
+    wait_js(
+        "document.querySelector('#results .none-found')?.textContent.startsWith('No matches in documents')"
+    )
+    check("a log isn't a document", page.locator("#results .snip").count() == 0)
+    page.locator("#search-kinds button[data-kind=data]").click()
+    check("kinds add up", kinds_on() == ["Documents", "Data"], kinds_on())
     wait_js("document.querySelector('#results .snip')?.textContent.includes('step=777 loss')")
     page.locator("#results .snip").first.click()
     page.wait_for_selector(".line-mark")
@@ -540,6 +553,17 @@ with sync_playwright() as p:
     page.wait_for_selector(".line-mark")
     lines = page.evaluate("document.querySelector('.gutter').textContent.split('\\n').length")
     check("jump loads past the first megabyte", lines > 100001, lines)
+    page.locator("#search-kinds button[data-kind=everything]").click()
+    check("everything stands alone", kinds_on() == ["Everything"], kinds_on())
+    page.locator("#search-kinds button[data-kind=documents]").click()
+    page.locator("#q").fill("Measured on 4,210")
+    wait_js("document.querySelector('#results .hit')?.textContent.includes('review.docx')")
+    check(
+        "a Word document is found by its text, and opens without a line number",
+        page.locator("#results .snip .ln").first.inner_text() == ""
+        and "line=" not in page.locator("#results .snip").first.get_attribute("href"),
+    )
+    snap(page, "14b-content-kinds")
     page.keyboard.press("Escape")
     page.locator(".search-modes button[data-mode=names]").click()
 

@@ -14,7 +14,7 @@ the [README](../README.md) covers installing and launching.
 | [Roadmap](Roadmap.md) | What's next, including "ask your files" with LLMs |
 | [Library design](Library-Design.md) | Built in 0.8 (workspaces in the browser: 0.9): one library folder for documents, projects recognized from git, named workspaces |
 | [Workspaces design](Workspaces-Design.md) | Proposed: one server serving many workspaces, for review |
-| [Search design](Search-Design.md) | Being built: a map of the folders (normal, crowded, collections) that guides name and content search |
+| [Search design](Search-Design.md) | Built in 0.9.1: a map of the folders (normal, crowded, collections) that guides name and content search |
 | [Agent design](Agent-Design.md) | Plan: Bunko as tools (MCP), an Ask panel with its own agent loop, retrieval, evaluation, safety |
 | [Report design](Report-Design.md) | The agreed design for `/bunko` and `bunko doc` (first called `/report` and `bunko report`) |
 

@@ -267,8 +267,14 @@ def serve(argv, adding: bool = True) -> None:
     threading.Thread(
         target=watch_saved, args=(name, handler, args.hidden, record_now), daemon=True
     ).start()
-    # systemd stops services with SIGTERM; exiting through Python lets `finally` clean up.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
+    # systemd stops services with SIGTERM; exiting through Python lets `finally` and atexit clean up, and a
+    # second SIGTERM during that cleanup is ignored rather than cutting it short.
+    def stop(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

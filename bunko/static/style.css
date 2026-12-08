@@ -674,6 +674,32 @@ kbd {
   color: var(--text);
   background: var(--hover);
 }
+.search-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: -2px 8px 8px;
+}
+.search-kinds[hidden] {
+  display: none;
+}
+.search-kinds button {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-kinds button:hover {
+  color: var(--text);
+}
+.search-kinds button.on {
+  border-color: transparent;
+  background: var(--active);
+  color: var(--text);
+  font-weight: 500;
+}
 .search-scope {
   display: flex;
   align-items: center;

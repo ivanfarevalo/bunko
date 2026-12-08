@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from bunko import index as index_module
+from bunko import survey as survey_module
 from bunko.index import SearchIndex
 from bunko.paths import Workspaces
 
@@ -40,7 +41,7 @@ class NameIndex(unittest.TestCase):
             self.roots, path=str(self.base.parent / f"{self.base.name}.db"), **options
         )
         self.addCleanup(found.close)
-        with mock.patch.object(index_module, "CROWDED", 10):
+        with mock.patch.object(survey_module, "CROWDED", 10):
             found._build()
         return found
 
@@ -59,12 +60,47 @@ class NameIndex(unittest.TestCase):
         self.assertEqual(found.search("frames"), ["work/frames/"])
         self.assertFalse(found.truncated)
 
+    def test_a_collection_of_similar_folders_lists_them_but_not_their_insides(self):
+        sweep = self.base / "sweep"
+        for number in range(8):  # 8 runs of the same shape, under a threshold of 5
+            run = sweep / f"2026{number:04d}-tune-{number:06x}ab"
+            (run / "out").mkdir(parents=True)
+            (run / "config.json").write_text("{}")
+            (run / f"run_{number}.log").write_text("")
+        with mock.patch.object(survey_module, "COLLECTION", 5):
+            found = self.built()
+        self.assertEqual(len(found.search("-tune-")), 8)
+        self.assertEqual(found.search("config.json"), [])
+        with found._connect() as db:
+            kind, shape = db.execute(
+                "SELECT kind, shape FROM folders WHERE path = 'work/sweep/'"
+            ).fetchone()
+        self.assertEqual((kind, shape), ("collection", "config.json, out/, run_#.log"))
+
+    def test_folders_that_differ_are_walked(self):
+        for name in ("alpha", "beta", "gamma", "delta", "epsilon", "zeta"):
+            (self.base / "projects" / name).mkdir(parents=True)
+            (self.base / "projects" / name / f"{name}-notes.md").write_text("x")
+        with mock.patch.object(survey_module, "COLLECTION", 5):
+            found = self.built()
+        self.assertEqual(found.search("gamma-notes"), ["work/projects/gamma/gamma-notes.md"])
+
+    def test_shallow_paths_come_first_so_the_budget_drops_the_deepest(self):
+        (self.base / "a" / "b" / "c").mkdir(parents=True)
+        (self.base / "a" / "b" / "c" / "deep.md").write_text("x")
+        (self.base / "top.md").write_text("x")
+        with mock.patch.object(index_module, "MAX_PATHS", 12):
+            found = self.built()
+        self.assertTrue(found.truncated)
+        self.assertEqual(found.search("top.md"), ["work/top.md"])
+        self.assertEqual(found.search("deep.md"), [])
+
     def test_the_index_is_a_file_swapped_on_rebuild_and_deleted_on_close(self):
         found = self.built()
         self.assertTrue(os.path.getsize(found.path) > 0)
         self.assertEqual(found.status()["indexed"], found.count)
         (self.base / "notes" / "later.md").write_text("x")
-        with mock.patch.object(index_module, "CROWDED", 10):
+        with mock.patch.object(survey_module, "CROWDED", 10):
             found._build()
         self.assertEqual(found.search("later"), ["work/notes/later.md"])
         self.assertFalse(os.path.exists(found.path + ".new"))

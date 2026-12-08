@@ -1,9 +1,10 @@
-"""Search by name: every path in the served folders, in an SQLite file on disk, so it takes almost no memory.
+"""Search by name: the paths in the served folders, in an SQLite file on disk, so it takes almost no memory.
 
-A folder with more than CROWDED entries, such as a folder of runs, frames, or clips, is listed with its subfolders'
-names, but not its files, and isn't walked into further: it's still there to browse, and to search inside with
-Contents. Each server keeps its own file in the cache folder, built afresh when it starts and deleted when it stops.
-With `--no-index` there's no file, and a search reads the disk instead, for up to LIVE_SECONDS.
+Which paths: the survey (survey.py) decides, walking shallow folders first and leaving out the insides of crowded
+folders and collections; MAX_PATHS caps the rest. The file also keeps the survey's map of the folders, and each
+file's extension, so content search can ask for every document. Each server keeps its own file in the cache folder,
+built afresh when it starts and deleted when it stops. With `--no-index` there's no file, and a search reads the
+disk instead, for up to LIVE_SECONDS.
 """
 
 from __future__ import annotations
@@ -18,19 +19,24 @@ import time
 
 from .paths import Root
 from .storage import cache_dir
+from .survey import Survey
 
 FRESH_FOR = 120  # seconds before a search triggers a rebuild in the background
-CROWDED = 1000  # entries in a folder above which its subfolders aren't walked
-MAX_PATHS = 5_000_000  # a backstop for a folder too big to index sensibly
+MAX_PATHS = (
+    2_000_000  # about 300 MB of disk; the walk is shallow first, so what's left out is the deepest
+)
 BATCH = 2000  # paths written per transaction while building: searches see the first build fill in at this pace
 LIVE_SECONDS = 3.0  # how long a search without an index reads the disk
 MAX_RESULTS = 100
-SKIP_DIRS = frozenset({"node_modules", "__pycache__", "site-packages", "venv"})
 
 # One row per path. `name_at` is where its last part starts (1-based, as SQLite's substr counts), for ranking.
 # `folded` holds the lowercased path only when lowercasing changes more than ASCII letters, which LIKE already
-# matches either way.
-SCHEMA = "CREATE TABLE paths (path TEXT NOT NULL, name_at INTEGER NOT NULL, folded TEXT)"
+# matches either way. `ext` is a file's lowercased extension without the dot (NULL for folders), for content search.
+# `folders` is the survey's map.
+SCHEMA = """
+CREATE TABLE paths (path TEXT NOT NULL, name_at INTEGER NOT NULL, folded TEXT, ext TEXT);
+CREATE TABLE folders (path TEXT NOT NULL, depth INTEGER, files INTEGER, subfolders INTEGER, kind TEXT, shape TEXT);
+"""
 
 
 def index_folder() -> str:
@@ -157,24 +163,29 @@ class SearchIndex:
         except sqlite3.Error:
             return []  # no file yet, or one being swapped in
 
-    def files(self, within: str = ""):
-        """Every indexed path, or with no index every path on disk; for search inside files without ripgrep."""
+    def files(self, within: str = "", exts=None):
+        """Every indexed file, or with no index every file the survey finds; exts: only those extensions
+        (lowercase, no dot). Folders are left out."""
         if not self.enabled:
             for _workspace, path in self._walk(within):
-                yield path
+                if path.endswith("/"):
+                    continue
+                if exts is None or os.path.splitext(path)[1][1:].lower() in exts:
+                    yield path
             return
         try:
             db = self._connect()
         except sqlite3.Error:
             return
+        where, params = ["substr(path, -1) != '/'"], []
+        if within:
+            where.append("substr(path, 1, ?) = ?")
+            params += [len(within) + 1, within + "/"]
+        if exts is not None:
+            where.append(f"ext IN ({', '.join('?' * len(exts))})")
+            params += sorted(exts)
         try:
-            if within:
-                rows = db.execute(
-                    "SELECT path FROM paths WHERE substr(path, 1, ?) = ?",
-                    (len(within) + 1, within + "/"),
-                )
-            else:
-                rows = db.execute("SELECT path FROM paths")
+            rows = db.execute(f"SELECT path FROM paths WHERE {' AND '.join(where)}", params)
             for (path,) in rows:
                 yield path
         except sqlite3.Error:
@@ -207,6 +218,7 @@ class SearchIndex:
         target = self.path if first else self.path + ".new"
         _remove(target)
         count, truncated = 0, False
+        survey = Survey(self.root)
         try:
             db = sqlite3.connect(target, check_same_thread=False)
             try:
@@ -216,23 +228,30 @@ class SearchIndex:
                     db.execute("PRAGMA journal_mode = OFF")
                 db.execute("PRAGMA synchronous = OFF")
                 db.execute("PRAGMA cache_size = -2000")
-                db.execute(SCHEMA)
+                db.executescript(SCHEMA)
                 db.commit()
                 if first:
                     self.ready = target
                 batch = []
-                for _workspace, path in self._walk():
+
+                def write():
+                    db.executemany("INSERT INTO paths VALUES (?, ?, ?, ?)", batch)
+                    db.executemany("INSERT INTO folders VALUES (?, ?, ?, ?, ?, ?)", survey.folders)
+                    db.commit()
+                    batch.clear()
+                    survey.folders.clear()
+
+                for _workspace, path in survey.walk():
                     if count >= MAX_PATHS:
                         truncated = True
                         break
                     batch.append(_row(path))
                     count += 1
                     if len(batch) >= BATCH:
-                        db.executemany("INSERT INTO paths VALUES (?, ?, ?)", batch)
-                        db.commit()
-                        batch = []
+                        write()
                         self._progress = count
-                db.executemany("INSERT INTO paths VALUES (?, ?, ?)", batch)
+                write()
+                db.execute("CREATE INDEX by_ext ON paths (ext)")
                 db.commit()
                 if first:
                     with contextlib.suppress(
@@ -254,66 +273,18 @@ class SearchIndex:
             self.building = False
 
     def _walk(self, within: str = ""):
-        """(workspace, path) for every visible path, each starting with its workspace's name."""
-        for name, root in self.root.searchable():
-            if within and name != within:
-                continue
-            yield name, name + "/"
-            yield from self._walk_root(root, name)
-
-    def _walk_root(self, root, name: str):
-        # Crowded folders wait until everything else is walked, so documents and code are searchable first.
-        seen = {root.real}
-        stack = [(root.real, name + "/")]
-        crowded_later = []
-        while stack or crowded_later:
-            real, rel = stack.pop() if stack else crowded_later.pop()
-            try:
-                with os.scandir(real) as listing:
-                    entries = list(listing)
-            except OSError:
-                continue
-            if len(entries) > CROWDED:
-                if stack:
-                    crowded_later.append((real, rel))
-                    continue
-                # Only the names of its own subfolders: its files, and links (often thousands, into a data
-                # cache), are left out without looking at each.
-                for entry in entries:
-                    try:
-                        is_dir = entry.is_dir(follow_symlinks=False)
-                    except OSError:
-                        continue
-                    if is_dir and root.visible(entry.name, top=real == root.real):
-                        yield name, rel + entry.name + "/"
-                continue
-            for entry in entries:
-                if not root.visible(entry.name, top=real == root.real):
-                    continue
-                try:
-                    is_dir = entry.is_dir()
-                except OSError:
-                    continue
-                target = entry.path
-                if entry.is_symlink():
-                    target = os.path.realpath(entry.path)
-                    if not root.allowed_target(target):
-                        continue
-                child = rel + entry.name
-                if not is_dir:
-                    yield name, child
-                    continue
-                yield name, child + "/"
-                if entry.name not in SKIP_DIRS and target not in seen:
-                    seen.add(target)  # also stops symlink loops
-                    stack.append((target, child + "/"))
+        """(workspace, path) for every path worth indexing; see survey.py."""
+        yield from Survey(self.root, within).walk()
 
 
 def _row(path: str) -> tuple:
     name_at = path.rstrip("/").rfind("/") + 2
     lowered = path.lower()
     ascii_only = lowered == "".join(c.lower() if c.isascii() else c for c in path)
-    return (path, name_at, None if ascii_only else lowered)
+    ext = None
+    if not path.endswith("/"):
+        ext = os.path.splitext(path[name_at - 1 :])[1][1:].lower() or None
+    return (path, name_at, None if ascii_only else lowered, ext)
 
 
 def _escape(text: str) -> str:

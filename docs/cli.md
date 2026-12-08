@@ -95,11 +95,22 @@ builds it when it starts, rebuilds it in the background every couple of
 minutes while you search, and deletes it when it stops. As a guide, 500,000
 names take about 70 MB of disk and a search about 50 ms.
 
-- **Crowded folders** (more than 1,000 entries, like a folder of runs, frames,
-  or clips) are indexed with their subfolders' names but not their files, and
-  not walked into further. They're still there to browse, and Contents search
-  still reads them. They're walked last, so documents and code are
-  searchable within seconds of starting.
+The index is built by a walk that decides how far to read each folder,
+shallow folders first:
+
+- **Crowded folders** (more than 1,000 entries) are indexed with their
+  subfolders' names but not their files, and not walked into.
+- **Collections** (50 or more subfolders that look alike, such as a sweep's
+  runs or a dataset's clips) are indexed with their subfolders' names, and not
+  walked into. Bunko compares a sample of the subfolders' contents, with
+  numbers and hashes ignored.
+- **A budget** of 2 million names (about 300 MB of disk) caps the rest; since
+  the walk is shallow first, what's left out is the deepest.
+
+Crowded folders and collections are still there to browse, and Contents
+search reads them when set to Everything. On a 2.4-million-file research
+folder the index holds about 400,000 names and builds in about 5 seconds.
+
 - **`--no-index`** keeps no file: each name search then reads the folders for
   up to 3 seconds and shows what it found.
 

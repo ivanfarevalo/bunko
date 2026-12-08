@@ -399,7 +399,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.contents:
             return self.not_found()
         self.index.refresh()
-        return self.send_json(self.contents.search(_arg(query, "q"), self.within(query)))
+        kinds = [kind for kind in _arg(query, "kinds").split(",") if kind]  # none: everything
+        return self.send_json(self.contents.search(_arg(query, "q"), self.within(query), kinds))
 
     def within(self, query: dict) -> str:
         """The workspace a search is limited to (?in=NAME), if it's one this server serves."""

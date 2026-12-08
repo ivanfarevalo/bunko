@@ -8,10 +8,20 @@ The name-search index moves out of memory, onto disk.
   deleted when it stops. On a folder of 2.4 million files the server went
   from 1.9 GB of memory (and an incomplete index) to about 40 MB, with a
   67 MB file and searches in about 50 ms.
-- **Crowded folders** (more than 1,000 entries: runs, frames, clips) are
-  indexed with their subfolders' names but not their files, and not walked
-  into; they're walked last, so documents and code are searchable within
-  seconds. They're still browsable, and Contents search still reads them.
+- **The index decides how far to read each folder,** walking shallow folders
+  first. Crowded folders (more than 1,000 entries) and collections (50 or more
+  subfolders that look alike: a sweep's runs, a dataset's clips) are indexed
+  with their subfolders' names but not walked into, and a budget of 2 million
+  names caps the rest. A 2.4-million-file folder indexes about 400,000 names
+  in about 5 seconds. The index also keeps a map of the folders, for search
+  and, later, for agents.
+- **Content search reads kinds of file:** Documents (the default), Data, Code,
+  or Everything, chosen by chips under the search box. The first three read
+  the files the index knows, so a search of the documents finishes in a
+  fraction of a second instead of stopping at the time limit; Everything
+  reads every folder live.
+- **PDF, Word and Excel are searchable by their text,** extracted once and
+  cached; PDFs need `pdftotext`.
 - **`--no-index`** keeps no index: name search then reads the folders for a
   few seconds per search.
 - **The sidebar lists every workspace** under a Workspaces section, in place

@@ -1,6 +1,6 @@
 # Search design: a map of the folders, and search that uses it
 
-Status: **agreed, being built** (December 2026). Replaces the fixed "more
+Status: **built** in 0.9.1 (December 2026). Replaces the fixed "more
 than 1,000 entries" rule of the 0.9.1 work in progress.
 
 ## The problem
@@ -26,7 +26,7 @@ the names. As it goes, it decides how far to read each folder:
 |---|---|---|
 | **Normal** | everything else | its files and subfolders, and it's walked into |
 | **Crowded** | more than 1,000 entries | its subfolders' names, not its files; not walked into |
-| **Collection** | 100 or more subfolders that share a shape (see below) | its subfolders' names; not walked into |
+| **Collection** | 50 or more subfolders that share a shape (see below) | its subfolders' names; not walked into |
 
 **A shape** is the set of names inside a folder, with digits and hex runs
 folded (`run_0042.log` and `run_0043.log` are the same name). Bunko samples
@@ -36,10 +36,11 @@ clips, a camera's days. The collection's row in the map keeps the shared
 names ("config.json, run.log, out/"), so it can be described without being
 read.
 
-Why 100 similar subfolders, not fewer: a folder of experiments often has a
+Why 50 similar subfolders, not fewer: a folder of experiments often has a
 few dozen subfolders laid out the same way (README, notes, `runs/`), and
 those are exactly what people read. Collections that matter for size come in
-hundreds or thousands.
+hundreds or thousands; on a real 2.4-million-file research folder, 50 and 100
+gave nearly the same index (405,000 and 409,000 names).
 
 **A budget** caps the rest: 2 million names by default (about 300 MB of
 disk). Because the walk is breadth first, what's left out when the budget runs
