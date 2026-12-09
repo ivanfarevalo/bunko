@@ -60,7 +60,7 @@ ordinary tracked file that git handles like code.
 │   │   └── experiments/20261206_quick-test/   made with the first experiment
 │   └── app-2/                        a second repository also called app
 └── workspaces/
-    └── resideo/
+    └── acme/
         ├── bunko.json                its projects and folders
         ├── docs/                     documents about several of its projects
         └── experiments/              made with its first experiment
@@ -84,8 +84,8 @@ folder; a name already taken by another repository gets `-2`, `-3`.
 **One question, once: its workspace.** When a project is in no workspace, the
 agent asks at its first document, without holding the document up:
 
-> "rvp-analytics isn't in a workspace yet. Is it part of one?
-> 1. Resideo (with mltk, overlay-player)
+> "analytics isn't in a workspace yet. Is it part of one?
+> 1. Acme (with toolkit, player)
 > 2. A new workspace: what's it called, and what else belongs in it (other
 >    repositories, a data folder)?
 > 3. No, it stands alone."
@@ -104,7 +104,7 @@ changed later.
 
 The closest wins: project, then workspace, then you.
 
-Folder scopes (a `.bunko/` in a folder, such as `~/Resideo/.bunko`) are still
+Folder scopes (a `.bunko/` in a folder, such as `~/Acme/.bunko`) are still
 read, so existing setups keep working, but nothing new is saved in one:
 workspace settings do that job. When a workspace covers such a folder, Bunko
 offers to move its settings into the workspace.
@@ -137,10 +137,10 @@ offers to move its settings into the workspace.
 A workspace is a saved list in the library (`workspaces/<name>/bunko.json`):
 
 ```bash
-bunko doc workspace new resideo
-bunko doc workspace add resideo ~/Resideo/rvp-analytics ~/Resideo/mltk   # projects
-bunko doc workspace add resideo /mnt/data/resideo/iarevalo-experiments   # a folder
-bunko doc workspace remove resideo ~/Resideo/mltk                        # the list only
+bunko doc workspace new acme
+bunko doc workspace add acme ~/Acme/analytics ~/Acme/toolkit         # projects
+bunko doc workspace add acme /mnt/data/acme/experiments             # a folder
+bunko doc workspace remove acme ~/Acme/toolkit                       # the list only
 ```
 
 **A project belongs to one workspace at most.** Related work shares a
@@ -156,17 +156,19 @@ Files:
 ```
 Recent
 Favorites
-◇ Resideo ▾                   the workspace last picked; ▾ switches
-  Documents                   ~/Bunko/workspaces/resideo
-  Projects 2
-    rvp-analytics
-      Documents               ~/Bunko/projects/rvp-analytics
-      Worktrees 2
-        main         master   the main checkout
-        quick-test   quick    from git worktree list; appears and goes live
-    mltk
-  Folders 1
-    iarevalo-experiments
+Workspaces 2
+  ◇ Acme                      the first with something in it starts open
+    Documents                 ~/Bunko/workspaces/acme
+    Projects 2
+      analytics
+        Documents             ~/Bunko/projects/analytics
+        Worktrees 2
+          main       master   the main checkout
+          quick-test quick    from git worktree list; appears and goes live
+      toolkit
+    Folders 1
+      experiments
+  ◇ kibitz
 Projects 3                    every project, in a workspace or not
 Files                         the served folders ("Other folders")
 ```
@@ -194,11 +196,24 @@ Files                         the served folders ("Other folders")
   yes (agreed 2026-12-07: handy on a laptop): `bunko ~` asks in the terminal,
   and the `bunko doc` commands that record a folder refuse it without
   `--allow-home`, so the agent asks the user first. `bunko.json` is hidden.
-- **Two kinds of workspace folder:** its own folder in the library
-  (`workspaces/<name>/`, shown as Documents), and the folders it lists from
-  anywhere on disk (shown under Folders), which stay where they are.
+- **A workspace's folders are one directory** (0.9.1):
+  `workspaces/<name>/folders/`, holding folders of its own and links to
+  folders anywhere on disk, which stay where they are. Its own documents go
+  there too. The sidebar shows them under Folders; `bunko.json` and `styles/`
+  beside it stay out of sight, and a workspace's Documents row shows only
+  for older files still at its top. Before 0.9.1 a workspace listed folders
+  in its `bunko.json` (`"folders"`); those still show.
+- **Sections** (0.9.1): any of a workspace's folders can be shown right
+  under the workspace, with an icon of its own, instead of under Folders,
+  for what the workspace is mostly about (its experiments, say). Made from
+  the folder's ⋯ menu (on a server only this machine reaches, or for its
+  owner) or `bunko doc workspace section`, and saved in the workspace's
+  `bunko.json` (`"sections": {"experiments": "flask"}`), so every server
+  shows it.
 - Search covers documents, workspace folders, and each main checkout (not the
-  other worktrees, which would repeat it).
+  other worktrees, which would repeat it). A workspace folder that a served
+  folder already reaches, inside it or through a link at its top, is searched
+  there, once.
 
 **Experiments** in a project or a workspace start in its library folder,
 `experiments/<date>_<name>/`. The folder is made with the first experiment,
@@ -211,7 +226,7 @@ workspace. Search skips `node_modules`, `__pycache__`, and build output.
 
 ### Workspaces and servers
 
-**One server shows all your workspaces;** the picker chooses which you see.
+**One server shows all your workspaces,** each a grouping under Workspaces.
 A separate named server (`bunko --server NAME`) is for a different access
 rule, such as a team server on the tailnet; each person runs their own.
 Quick serving stays as it is: `uvx bunko FOLDER` with no Bunko running serves
@@ -235,7 +250,7 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
 - **Projects with the 0.5 `project` layout** (documents in the repository's
   own folders, tracked): they're tracked files already, so they stay. New
   documents go to the library unless `--in` says otherwise.
-- **Folder scopes and experiments folders** (`~/Resideo/.bunko`,
+- **Folder scopes and experiments folders** (`~/Acme/.bunko`,
   `experiments` settings) keep working unchanged. A workspace can list such
   an experiments folder as one of its folders.
 - `bunko doc save`, the worktree copies, and `main_copy` are removed.

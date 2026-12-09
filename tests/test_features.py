@@ -26,10 +26,11 @@ from bunko import service
 from bunko.access import Access, TokenStore, decode_rfc2047
 from bunko.cli import parse_args
 from bunko.contents import ContentSearch
-from bunko.index import SKIP_DIRS, SearchIndex
+from bunko.index import SearchIndex
 from bunko.media import Prober, Thumbnails
 from bunko.paths import Workspaces
 from bunko.places import PlaceError, Places
+from bunko.survey import SKIP_DIRS
 
 FFMPEG = shutil.which("ffmpeg")
 

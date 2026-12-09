@@ -1,8 +1,12 @@
 """Search inside files.
 
-Uses ripgrep when installed (fast, skips binaries), else a pure-Python scan of
-the name index. Either way every hit passes the same access check as a file
-request, so a symlink cannot leak a dotfile's contents into results.
+A search asks for kinds of file (documents, data, code) or for everything. For kinds, the files come from the name
+index, which leaves out the insides of crowded folders and collections (see survey.py), so the search reads what
+people look for, completely and quickly; PDF, Word and Excel are read through their cached text (extract.py).
+Everything walks the folders live, collections included, until the time budget runs out.
+
+Uses ripgrep when installed (fast, skips binaries), else a pure-Python scan. Either way every hit passes the same
+access check as a file request, so a symlink cannot leak a dotfile's contents into results.
 """
 
 from __future__ import annotations
@@ -14,15 +18,111 @@ import subprocess
 import threading
 import time
 
-from .index import SKIP_DIRS
+from .extract import EXTRACTED, cached_text, can_extract
 from .media import IMAGE_EXTS, VIDEO_EXTS
 from .paths import Blocked
+from .survey import SKIP_DIRS
 
 LIMIT = 300  # matching lines per search
 PER_FILE = 5  # matching lines per file
 MAX_FILE_RG = 64 * 1024 * 1024  # as far as the viewer's jump-to-line reaches
 MAX_FILE_PY = 5 * 1024 * 1024  # the Python fallback is slower, so it skips sooner
 BUDGET = 12.0  # seconds before a search stops and returns what it has
+CHUNK = 400  # files per ripgrep run, when searching files from the index
+
+# Extensions by kind, lowercase, without the dot.
+KINDS = {
+    "documents": frozenset(
+        [
+            "md",
+            "markdown",
+            "html",
+            "htm",
+            "txt",
+            "text",
+            "rst",
+            "org",
+            "adoc",
+            "tex",
+            "pdf",
+            "docx",
+            "xlsx",
+        ]
+    ),
+    "data": frozenset(
+        [
+            "csv",
+            "tsv",
+            "json",
+            "jsonl",
+            "ndjson",
+            "yaml",
+            "yml",
+            "toml",
+            "xml",
+            "log",
+            "ini",
+            "cfg",
+            "conf",
+            "env",
+        ]
+    ),
+    "code": frozenset(
+        [
+            "py",
+            "pyi",
+            "ipynb",
+            "js",
+            "mjs",
+            "cjs",
+            "ts",
+            "tsx",
+            "jsx",
+            "sh",
+            "bash",
+            "zsh",
+            "fish",
+            "c",
+            "h",
+            "cc",
+            "cpp",
+            "hpp",
+            "cxx",
+            "go",
+            "rs",
+            "java",
+            "kt",
+            "kts",
+            "scala",
+            "rb",
+            "php",
+            "cs",
+            "swift",
+            "m",
+            "mm",
+            "r",
+            "jl",
+            "lua",
+            "pl",
+            "sql",
+            "css",
+            "scss",
+            "sass",
+            "less",
+            "vue",
+            "svelte",
+            "dart",
+            "ex",
+            "exs",
+            "erl",
+            "hs",
+            "ml",
+            "cmake",
+            "mk",
+            "proto",
+        ]
+    ),
+}
 SNIPPET = 220  # characters of context per line
 # Skipped by the Python fallback without opening them. ripgrep detects binary files itself.
 SKIP_EXTS = IMAGE_EXTS | VIDEO_EXTS | {
@@ -76,24 +176,64 @@ class ContentSearch:
     def engine(self) -> str:
         return "ripgrep" if self.rg else "python"
 
-    def search(self, query: str, within: str = "") -> dict:
-        """within: only in that workspace."""
+    def search(self, query: str, within: str = "", kinds=None) -> dict:
+        """within: only in that workspace. kinds: some of KINDS' names; None or empty for everything."""
         query = query.strip()
+        chosen = sorted(kind for kind in kinds or () if kind in KINDS)
+        exts = frozenset().union(*(KINDS[kind] for kind in chosen)) if chosen else None
         if len(query) < 2:
             return {"results": [], "engine": self.engine, "truncated": False, "partial": False}
         started = time.monotonic()
+        deadline = started + BUDGET
         with self.slots:
-            if self.rg:
-                hits, partial = self._ripgrep(query, within)
+            if exts is not None and self.index.enabled:
+                hits, partial = self._indexed(query, within, exts, deadline)
+            elif self.rg:
+                hits, partial = self._ripgrep(query, within, exts, deadline)
             else:
-                hits, partial = self._python(query, within)
+                hits, partial = self._python(query, self.index.files(within, exts), deadline)
         return {
             "results": hits,
             "engine": self.engine,
+            "kinds": chosen,
             "truncated": len(hits) >= LIMIT,
             "partial": partial,
             "seconds": round(time.monotonic() - started, 2),
         }
+
+    def _indexed(self, query: str, within: str, exts, deadline: float):
+        """Search the index's files of those extensions, PDF, Word and Excel through their text."""
+        files = self.index.files(within, exts)
+        if not self.rg:
+            return self._python(query, files, deadline)
+        hits, partial = [], False
+        chunk = {}  # the path ripgrep reads -> the path in Bunko
+        for rel in files:
+            if time.monotonic() > deadline:
+                partial = True
+                break
+            try:
+                real = self.root.resolve(rel)
+            except Blocked:
+                continue
+            ext = os.path.splitext(rel)[1][1:].lower()
+            if ext in EXTRACTED:
+                if not can_extract(ext):
+                    continue
+                real = cached_text(real)
+                if real is None:
+                    continue
+            chunk[real] = rel
+            if len(chunk) >= CHUNK:
+                partial = self._run(
+                    [*self._command(), "--", query, *chunk], chunk.get, hits, deadline
+                )
+                chunk = {}
+                if partial or len(hits) >= LIMIT:
+                    return hits, partial
+        if chunk and not partial:
+            partial = self._run([*self._command(), "--", query, *chunk], chunk.get, hits, deadline)
+        return hits, partial
 
     def _allowed(self, rel: str) -> bool:
         try:
@@ -111,16 +251,20 @@ class ContentSearch:
             for s, e in spans
             if e - shift > 0 and s - shift < len(text)
         ]
-        return {"path": rel, "line": number, "text": text, "marks": marks}
+        hit = {"path": rel, "line": number, "text": text, "marks": marks}
+        if os.path.splitext(rel)[1][1:].lower() in EXTRACTED:
+            hit["extracted"] = True  # the line is in the file's text, not the file
+        return hit
 
-    def _ripgrep(self, query: str, within: str = ""):
-        command = [
+    def _command(self) -> list:
+        return [
             self.rg,
             "--json",
             "--fixed-strings",
             "--ignore-case",
             "--follow",
             "--no-ignore",
+            "--no-config",
             "--max-count",
             str(PER_FILE),
             "--max-filesize",
@@ -129,17 +273,32 @@ class ContentSearch:
             "2000",
             "--max-columns-preview",
         ]
+
+    def _ripgrep(self, query: str, within: str, exts, deadline: float):
+        """Walk the folders live; exts: only files with those extensions."""
+        command = self._command()
         if self.root.show_hidden:
             command.append("--hidden")
         for name in self.skip_dirs:
             command += ["--glob", f"!**/{name}/**"]
+        for ext in sorted(exts or ()):
+            command += ["--iglob", f"*.{ext}"]
         roots = {
             root.real: name for name, root in self.root.searchable() if not within or name == within
         }
         command += ["--", query, *roots]
+
+        def to_rel(path):
+            found = self.root.find(path)  # rg prints paths under the folders it was given
+            return found[0] + "/" + found[1] if found else None
+
         hits = []
+        partial = self._run(command, to_rel, hits, deadline)
+        return hits, partial
+
+    def _run(self, command: list, to_rel, hits: list, deadline: float) -> bool:
+        """Run ripgrep, adding its matches to hits; True if it was stopped by the deadline."""
         partial = False
-        deadline = time.monotonic() + BUDGET
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             for raw in process.stdout:
@@ -153,15 +312,12 @@ class ContentSearch:
                 if event.get("type") != "match":
                     continue
                 data = event["data"]
-                rel = data["path"].get("text")
+                path = data["path"].get("text")
                 line = data["lines"].get("text")
-                if rel is None or line is None:  # not valid UTF-8
+                if path is None or line is None:  # not valid UTF-8
                     continue
-                found = self.root.find(rel)  # rg prints paths under the folders it was given
-                if found is None:
-                    continue
-                rel = found[0] + "/" + found[1]
-                if not self._allowed(rel):
+                rel = to_rel(path)
+                if rel is None or not self._allowed(rel):
                     continue
                 encoded = line.encode("utf-8", "surrogateescape")
                 spans = [
@@ -179,24 +335,26 @@ class ContentSearch:
         finally:
             process.kill()
             process.wait()
-        return hits, partial
+            process.stdout.close()
+        return partial
 
-    def _python(self, query: str, within: str = ""):
+    def _python(self, query: str, files, deadline: float):
         needle = query.lower()
-        prefix = within + "/" if within else ""
         hits = []
         partial = False
-        deadline = time.monotonic() + BUDGET
-        for rel, _lowered in list(self.index.paths):
-            if prefix and not rel.startswith(prefix):
-                continue
-            if rel.endswith("/") or os.path.splitext(rel)[1].lower() in SKIP_EXTS:
+        for rel in files:
+            ext = os.path.splitext(rel)[1].lower()
+            if ext in SKIP_EXTS and not (ext[1:] in EXTRACTED and can_extract(ext[1:])):
                 continue
             if time.monotonic() > deadline:
                 partial = True
                 break
             try:
                 real = self.root.resolve(rel)
+                if ext[1:] in EXTRACTED:
+                    real = cached_text(real)
+                    if real is None:
+                        continue
                 if os.path.getsize(real) > MAX_FILE_PY:
                     continue
                 with open(real, "rb") as handle:

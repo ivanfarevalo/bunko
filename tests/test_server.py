@@ -514,7 +514,7 @@ class TwoWorkspaces(unittest.TestCase):
         self.assertEqual([hit["path"] for hit in data["results"]], ["work/sub/a.md"])
 
     def test_names(self):
-        self.assertEqual(workspace_name("/home/me/Resideo"), "resideo")
+        self.assertEqual(workspace_name("/home/me/Acme"), "acme")
         self.assertEqual(workspace_name("/x/My Notes!"), "my-notes")
         self.assertEqual(workspace_name("/x/__private"), "private")
         self.assertEqual(workspace_name("/a/notes", ["notes"]), "notes-2")

@@ -508,6 +508,13 @@ with sync_playwright() as p:
 
     print("content search")
     page.locator(".search-modes button[data-mode=contents]").click()
+
+    def kinds_on():
+        return page.locator("#search-kinds button.on").all_inner_texts()
+
+    check(
+        "contents searches documents unless told otherwise", kinds_on() == ["Documents"], kinds_on()
+    )
     page.locator("#q").fill("duplicate heading")
     wait_js("document.querySelector('#results .snip') !== null")
     snippet = page.locator("#results .snip").first
@@ -524,6 +531,12 @@ with sync_playwright() as p:
         "?line=" in page.url and page.locator("mark.find").count() >= 1,
     )
     page.locator("#q").fill("step=777 loss")
+    wait_js(
+        "document.querySelector('#results .none-found')?.textContent.startsWith('No matches in documents')"
+    )
+    check("a log isn't a document", page.locator("#results .snip").count() == 0)
+    page.locator("#search-kinds button[data-kind=data]").click()
+    check("kinds add up", kinds_on() == ["Documents", "Data"], kinds_on())
     wait_js("document.querySelector('#results .snip')?.textContent.includes('step=777 loss')")
     page.locator("#results .snip").first.click()
     page.wait_for_selector(".line-mark")
@@ -540,6 +553,17 @@ with sync_playwright() as p:
     page.wait_for_selector(".line-mark")
     lines = page.evaluate("document.querySelector('.gutter').textContent.split('\\n').length")
     check("jump loads past the first megabyte", lines > 100001, lines)
+    page.locator("#search-kinds button[data-kind=everything]").click()
+    check("everything stands alone", kinds_on() == ["Everything"], kinds_on())
+    page.locator("#search-kinds button[data-kind=documents]").click()
+    page.locator("#q").fill("Measured on 4,210")
+    wait_js("document.querySelector('#results .hit')?.textContent.includes('review.docx')")
+    check(
+        "a Word document is found by its text, and opens without a line number",
+        page.locator("#results .snip .ln").first.inner_text() == ""
+        and "line=" not in page.locator("#results .snip").first.get_attribute("href"),
+    )
+    snap(page, "14b-content-kinds")
     page.keyboard.press("Escape")
     page.locator(".search-modes button[data-mode=names]").click()
 
@@ -1316,7 +1340,7 @@ with sync_playwright() as p:
     )
     check(
         "they're listed under Files",
-        tab.locator("#files-head .title").inner_text() == "Files",
+        tab.locator("#files-head .title").text_content() == "Files",
     )
     check(
         "each shows the folder it serves",
@@ -1402,10 +1426,12 @@ with sync_playwright() as p:
         json.dumps({"repo": str(app), "workspace": "team"})
     )
     (library / "projects" / "app" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
-    (library / "workspaces" / "team").mkdir(parents=True)
-    (library / "workspaces" / "team" / "bunko.json").write_text(
-        json.dumps({"folders": [str(demo / "docs")]})
-    )
+    team = library / "workspaces" / "team"
+    (team / "folders" / "reports").mkdir(parents=True)
+    (team / "folders" / "reports" / "week.html").write_text("<h1>Week</h1>")
+    (team / "folders" / "docs").symlink_to(demo / "docs")
+    (team / "styles").mkdir()
+    (team / "bunko.json").write_text(json.dumps({"sections": {"reports": "flask"}}))
     proc, url = start_server("--temp", env=lib_env)
     lib_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     tab = lib_ctx.new_page()
@@ -1413,8 +1439,8 @@ with sync_playwright() as p:
     tab.wait_for_selector("#library .library-section")
     heads = tab.locator("#library .place-head").all_inner_texts()
     check(
-        "the workspace and the projects are sections, above Files",
-        [text.split("\n")[0].strip() for text in heads] == ["team", "Projects"]
+        "workspaces and projects are sections, above Files",
+        [text.rstrip("0123456789\n ").title() for text in heads] == ["Workspaces", "Projects"]
         and tab.locator("#files-head").is_visible(),
         heads,
     )
@@ -1423,11 +1449,68 @@ with sync_playwright() as p:
         tab.locator("#library .row.group").count() >= 2
         and tab.locator("#library a.row[data-path='_projects/app/worktrees/main']").count() == 0,
     )
+    check(
+        "the first workspace with something in it starts open",
+        tab.locator("#library .row.group[data-group='ws:team']").get_attribute("aria-expanded")
+        == "true",
+    )
+
+    def left(selector, part=".chev"):
+        return tab.locator(selector).first.locator(part).bounding_box()["x"]
+
+    workspace_x = left("#library .row.group[data-group='ws:team']")
+    projects_x = left("#library .row.group[data-group='ws:team:projects']")
+    check(
+        "rows sit one level in from their section and their grouping",
+        left("[data-section=workspaces]", ".title") < workspace_x < projects_x
+        and left("#files-head", ".title") < left("#tree .row"),
+        (workspace_x, projects_x),
+    )
+    check(
+        "a section's arrow is on the right, a grouping's on the left",
+        left("[data-section=workspaces]") > 200 and workspace_x < 60,
+    )
+    reports = "#library a.row[data-path='_workspaces/team/folders/reports']"
+    docs = "#library a.row[data-path='_workspaces/team/folders/docs']"
+    folders_group = "#library .row.group[data-group='ws:team:folders']"
+    check(
+        "a workspace's section sits right under it, with its icon; its settings stay out of sight",
+        tab.locator(reports).count() == 1
+        and left(reports, ".chev") == projects_x
+        and tab.locator("#library a.row[data-path='_workspaces/team/documents']").count() == 0
+        and tab.locator(folders_group).inner_text().split() == ["Folders", "1"],
+    )
+    tab.locator(folders_group).click()
+    tab.locator(docs).hover()
+    tab.locator(docs + " .row-x").click()
+    tab.wait_for_selector("#foldermenu")
+    snap(tab, "41-folder-menu")
+    check(
+        "a folder's menu offers to make it a section",
+        "Make a workspace section" in tab.locator("#foldermenu").inner_text(),
+    )
+    tab.locator("#foldermenu [data-icon=chart]").click()
+    tab.wait_for_selector(folders_group, state="detached")
+    check(
+        "the folder becomes a section of the workspace",
+        tab.locator(docs).count() == 1
+        and tab.locator("#foldermenu").count() == 0
+        and json.loads((team / "bunko.json").read_text())["sections"]
+        == {"reports": "flask", "docs": "chart"},
+    )
+    tab.locator(docs).hover()
+    tab.locator(docs + " .row-x").click()
+    tab.locator("#foldermenu .menu-action").click()
+    tab.wait_for_selector(folders_group)
+    check(
+        "and goes back among the folders",
+        json.loads((team / "bunko.json").read_text())["sections"] == {"reports": "flask"},
+    )
     tab.locator("#library .row.group[data-group='ws:team:projects']").click()
     tab.locator("#library .row.group[data-group='ws:team:p:app']").click()
     tab.locator("#library .row.group[data-group='ws:team:p:app:worktrees']").click()
     trees = tab.locator(
-        "#library .library-section[data-workspace=team] a.row[data-path*='/worktrees/']"
+        "#library [data-section-key=workspaces] a.row[data-path*='/worktrees/']"
     ).all_inner_texts()
     check(
         "a project shows its documents and worktrees, the main checkout first",

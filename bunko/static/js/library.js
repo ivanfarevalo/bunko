@@ -1,10 +1,11 @@
 // The library's workspaces and projects: sidebar sections like Recent and Favorites. Their groupings (a
 // workspace, Projects, a project, Worktrees, Folders) are names, not folders, and look like headings. Documents,
-// each worktree, and each folder are real folders, drawn like the file tree below them.
+// each worktree, and each folder are real folders, drawn like the file tree below them. A workspace's folder can
+// be made a section of its own, drawn right under the workspace with its own icon.
 
-import { api } from "./api.js";
-import { $, h, placePopover } from "./dom.js";
-import { icon } from "./icons.js";
+import { API, api } from "./api.js";
+import { $, h, placePopover, toast } from "./dom.js";
+import { ICONS, icon } from "./icons.js";
 import { appUrl, libraryRoot } from "./paths.js";
 import { places, renderPlaces } from "./places.js";
 import { closeDrawer } from "./sidebar.js";
@@ -29,16 +30,6 @@ export async function loadLibrary() {
   if (JSON.stringify(data) === before) return;
   renderPlaces(); // the Files heading shows once there are sections above it
   renderTree();
-}
-
-// The workspace the section shows: the one last chosen, else the first with something in it.
-function shownWorkspace() {
-  const { workspaces } = state.library;
-  return (
-    workspaces.find((item) => item.name === store.get("workspace", null)) ||
-    workspaces.find((item) => item.projects.length || item.folders.length) ||
-    workspaces[0]
-  );
 }
 
 function toggleGroup(key) {
@@ -105,7 +96,7 @@ function group(rows, key, label, depth, { count, glyph, title, fill }) {
 }
 
 // A real folder at the top of a library section, with its files below it as in the tree.
-function folderRow(rows, path, label, glyph, depth, { hint, title } = {}) {
+function folderRow(rows, path, label, glyph, depth, { hint, title, tools } = {}) {
   const open = tree.open.has(path);
   rows.push(
     h(
@@ -125,6 +116,7 @@ function folderRow(rows, path, label, glyph, depth, { hint, title } = {}) {
       icon(glyph),
       h("span", { class: "label" }, label),
       hint && h("span", { class: "where-inline" }, h("bdi", null, hint)),
+      tools && h("span", { class: "row-tools" }, tools),
     ),
   );
   if (!open) return;
@@ -145,6 +137,7 @@ function projectRows(rows, project, prefix, depth) {
         folderRow(rows, project.folder.path, project.folder.name, "folder", inside, { title: project.folder.root });
       if (!project.worktrees.length) return;
       group(rows, `${key}:worktrees`, "Worktrees", inside, {
+        glyph: "branch",
         count: project.worktrees.length,
         fill: (deeper) => {
           for (const worktree of project.worktrees) {
@@ -185,44 +178,155 @@ function sectionHead(key, title, { count, tools } = {}) {
   );
 }
 
-function pickWorkspace(anchor) {
-  const open = $("#workspace-menu");
-  if (open) {
-    open.remove();
-    return;
-  }
-  const current = shownWorkspace().name;
-  const close = (event) => {
-    if (event && (event.target.closest("#workspace-menu") || anchor.contains(event.target))) return;
-    $("#workspace-menu")?.remove();
-    document.removeEventListener("pointerdown", close, true);
-  };
-  const menu = h(
-    "div",
-    { id: "workspace-menu", class: "popover", role: "menu", "aria-label": "Workspaces" },
-    h("div", { class: "pop-title" }, "Workspaces"),
-    state.library.workspaces.map((workspace) =>
-      h(
-        "button",
-        {
-          class: `pick${workspace.name === current ? " sel" : ""}`,
-          role: "menuitem",
-          onclick: () => {
-            store.set("workspace", workspace.name);
-            close();
-            renderLibrary();
-          },
-        },
-        icon("workspace"),
-        workspace.name,
-      ),
-    ),
-  );
-  document.body.append(menu);
-  placePopover(menu, anchor);
-  document.addEventListener("pointerdown", close, true);
+// The workspace to open the first time the sidebar shows the library: the first with something in it.
+function openFirstWorkspace(workspaces) {
+  if (store.get("libraryOpened", false)) return;
+  const first = workspaces.find((item) => item.projects.length || item.folders.length) || workspaces[0];
+  if (first) groups.add(`ws:${first.name}`);
+  store.set("groups", [...groups]);
+  store.set("libraryOpened", true);
 }
 
+// The icons a workspace's section can have, in the order the menu offers them.
+const SECTION_ICONS = ["folder", "flask", "docs", "database", "chart", "box", "star"];
+
+export function closeFolderMenu() {
+  $("#foldermenu")?.remove();
+  document.removeEventListener("pointerdown", clickAway, true);
+}
+
+function clickAway(event) {
+  if (!event.target.closest("#foldermenu")) closeFolderMenu();
+}
+
+async function setSection(workspace, folder, icon) {
+  closeFolderMenu();
+  let response;
+  try {
+    response = await fetch(`${API}library`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bunko-Request": "1" },
+      body: JSON.stringify({ op: "section", workspace: workspace.name, folder: folder.name, icon }),
+    });
+  } catch {
+    toast("Couldn't reach the server.");
+    return;
+  }
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {
+    /* not JSON */
+  }
+  if (!response.ok) {
+    toast(data.error || "Couldn't change it.");
+    return;
+  }
+  state.library = data;
+  renderLibrary();
+}
+
+// The menu of a workspace's folder: make it a section of the workspace, with an icon, or put it back.
+function openFolderMenu(anchor, workspace, folder) {
+  const open = $("#foldermenu");
+  closeFolderMenu();
+  if (open?.anchor === anchor) return;
+  const choices = SECTION_ICONS.map((name) =>
+    h(
+      "button",
+      {
+        class: `icon-choice${folder.section === name ? " sel" : ""}`,
+        title: name,
+        "aria-label": name,
+        "data-icon": name,
+        onclick: () => setSection(workspace, folder, name),
+      },
+      icon(name),
+    ),
+  );
+  const menu = h(
+    "div",
+    { id: "foldermenu", class: "popover foldermenu", role: "dialog", "aria-label": `${folder.name} in the sidebar` },
+    h("div", { class: "menu-title" }, folder.section ? "Section icon" : "Make a workspace section"),
+    h(
+      "p",
+      null,
+      folder.section
+        ? `${folder.name} is shown right under ${workspace.name}.`
+        : `Show ${folder.name} right under ${workspace.name}, with this icon:`,
+    ),
+    h("div", { class: "icon-choices" }, choices),
+    folder.section &&
+      h("button", { class: "menu-action", onclick: () => setSection(workspace, folder, null) }, "Back to Folders"),
+  );
+  menu.anchor = anchor;
+  document.body.append(menu);
+  placePopover(menu, anchor);
+  document.addEventListener("pointerdown", clickAway, true);
+}
+
+function folderMenuButton(workspace, folder) {
+  if (!state.config.manage) return null;
+  const button = h(
+    "button",
+    {
+      class: "row-x",
+      title: "Show in the sidebar…",
+      "aria-label": `${folder.name}: show in the sidebar`,
+      onclick: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openFolderMenu(button, workspace, folder);
+      },
+    },
+    icon("more"),
+  );
+  return button;
+}
+
+function workspaceFolderRow(rows, workspace, folder, depth) {
+  const glyph = folder.section && ICONS[folder.section] ? folder.section : "folder";
+  folderRow(rows, folder.path, folder.name, glyph, depth, {
+    title: folder.root,
+    tools: folderMenuButton(workspace, folder),
+  });
+}
+
+function workspaceRows(rows, workspace, byName, depth) {
+  const key = `ws:${workspace.name}`;
+  group(rows, key, workspace.name, depth, {
+    glyph: "workspace",
+    title: workspace.root,
+    fill: (inside) => {
+      if (workspace.has_documents)
+        folderRow(rows, workspace.documents, "Documents", "docs", inside, { title: workspace.root });
+      for (const folder of workspace.folders) if (folder.section) workspaceFolderRow(rows, workspace, folder, inside);
+      const members = workspace.projects.map((name) => byName.get(name)).filter(Boolean);
+      if (members.length) {
+        group(rows, `${key}:projects`, "Projects", inside, {
+          glyph: "grid",
+          count: members.length,
+          fill: (deeper) => {
+            for (const project of members) projectRows(rows, project, `${key}:`, deeper);
+          },
+        });
+      }
+      const plain = workspace.folders.filter((folder) => !folder.section);
+      if (plain.length) {
+        group(rows, `${key}:folders`, "Folders", inside, {
+          glyph: "folder",
+          count: plain.length,
+          fill: (deeper) => {
+            for (const folder of plain) workspaceFolderRow(rows, workspace, folder, deeper);
+          },
+        });
+      }
+    },
+  });
+}
+
+// Each section's rows sit one level in from its heading (the CSS adds that level), and each grouping's rows one
+// level in from it.
 export function renderLibrary() {
   const box = $("#library");
   const data = state.library;
@@ -233,51 +337,16 @@ export function renderLibrary() {
   const byName = new Map(data.projects.map((project) => [project.name, project]));
   const sections = [];
   if (data.workspaces.length) {
-    const workspace = shownWorkspace();
-    const key = `ws:${workspace.name}`;
+    openFirstWorkspace(data.workspaces);
     const rows = [];
-    if (!places.collapsed.has("workspace")) {
-      folderRow(rows, workspace.documents, "Documents", "docs", 0, { title: workspace.root });
-      const members = workspace.projects.map((name) => byName.get(name)).filter(Boolean);
-      if (members.length) {
-        group(rows, `${key}:projects`, "Projects", 0, {
-          count: members.length,
-          fill: (depth) => {
-            for (const project of members) projectRows(rows, project, `${key}:`, depth);
-          },
-        });
-      }
-      if (workspace.folders.length) {
-        group(rows, `${key}:folders`, "Folders", 0, {
-          count: workspace.folders.length,
-          fill: (depth) => {
-            for (const folder of workspace.folders)
-              folderRow(rows, folder.path, folder.name, "folder", depth, { title: folder.root });
-          },
-        });
-      }
+    if (!places.collapsed.has("workspaces")) {
+      for (const workspace of data.workspaces) workspaceRows(rows, workspace, byName, 0);
     }
-    const several = data.workspaces.length > 1;
-    const picker =
-      several &&
-      h(
-        "button",
-        {
-          class: "pick-workspace",
-          title: "Show another workspace",
-          "aria-label": "Show another workspace",
-          onclick: (event) => {
-            event.stopPropagation();
-            pickWorkspace(event.currentTarget);
-          },
-        },
-        "▾",
-      );
     sections.push(
       h(
         "section",
-        { class: "place library-section", "data-workspace": workspace.name },
-        sectionHead("workspace", [icon("workspace"), h("span", null, workspace.name)], { tools: picker }),
+        { class: "place library-section", "data-section-key": "workspaces" },
+        sectionHead("workspaces", "Workspaces", { count: data.workspaces.length }),
         rows,
       ),
     );
@@ -290,7 +359,7 @@ export function renderLibrary() {
     sections.push(
       h(
         "section",
-        { class: "place library-section" },
+        { class: "place library-section", "data-section-key": "projects" },
         sectionHead("projects", "Projects", { count: data.projects.length }),
         rows,
       ),
@@ -303,18 +372,25 @@ export function renderLibrary() {
 async function revealInLibrary(path, isDir, scroll) {
   const info = libraryRoot(path);
   if (!info || !state.library) return;
-  const workspace = state.library.workspaces.length ? shownWorkspace() : null;
   if (info.kind === "workspace") {
-    if (workspace && workspace.name !== info.owner) store.set("workspace", info.owner);
-    if (info.part === "folders") groups.add(`ws:${info.owner}:folders`);
+    places.collapsed.delete("workspaces");
+    groups.add(`ws:${info.owner}`);
+    const workspace = state.library.workspaces.find((item) => item.name === info.owner);
+    const folder = workspace?.folders.find((item) => item.path === info.root);
+    if (folder && !folder.section) groups.add(`ws:${info.owner}:folders`);
   } else {
-    const inWorkspace = workspace?.projects.includes(info.owner);
-    const prefix = inWorkspace ? `ws:${workspace.name}:` : "all:";
+    // Under its workspace when that's open, else in Projects.
+    const project = state.library.projects.find((item) => item.name === info.owner);
+    const home = project?.workspace;
+    const inWorkspace = home && groups.has(`ws:${home}`) && !places.collapsed.has("workspaces");
+    const prefix = inWorkspace ? `ws:${home}:` : "all:";
     if (inWorkspace) groups.add(`${prefix}projects`);
+    else places.collapsed.delete("projects");
     groups.add(`${prefix}p:${info.owner}`);
     if (info.part === "worktrees") groups.add(`${prefix}p:${info.owner}:worktrees`);
   }
   store.set("groups", [...groups]);
+  store.set("placesCollapsed", [...places.collapsed]);
   let dir = info.root;
   const parts = info.rest.split("/").filter(Boolean);
   for (const part of [null, ...(isDir ? parts : parts.slice(0, -1))]) {

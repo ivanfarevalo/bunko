@@ -16,8 +16,8 @@ with `-p` and `-d`. A number that isn't also an existing folder is taken as the
 port.
 
 Each folder is served as a **workspace**, under a short name made from its own
-(`~/Resideo` is `resideo`), and every URL starts with that name:
-`/#/resideo/experiments/…`. With one folder, the app looks as it always has;
+(`~/Acme` is `acme`), and every URL starts with that name:
+`/#/acme/experiments/…`. With one folder, the app looks as it always has;
 with several, the sidebar and breadcrumbs start above them. Links from before
 workspaces still work: a path without a workspace name opens in the first
 folder.
@@ -41,8 +41,8 @@ projects and workspaces in your Bunko library (`~/Bunko`, see
 [documents.md](documents.md#the-library-projects-workspaces-and-experiments)),
 as sections of the sidebar above Files:
 
-- **the workspace** you last picked (▾ switches), with its own Documents, its
-  Projects, and its other Folders;
+- **Workspaces**: each workspace, with its sections (folders shown right
+  under it, each with its own icon), its Projects, and its other Folders;
 - **Projects**: every project, in a workspace or not. Each has its Documents
   (its folder in the library) and its Worktrees: the repository's main
   checkout first, then every other `git worktree`, as they come and go. A
@@ -53,10 +53,13 @@ worktree, and each folder are real files. They live at paths no served folder
 can have: `/#/_projects/<project>/documents/…`,
 `/#/_projects/<project>/worktrees/<worktree>/…`,
 `/#/_projects/<project>/folder/<folder>/…` (a project without git),
-`/#/_workspaces/<workspace>/documents/…`, and
-`/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
+and `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
 `bunko doc` links point there. Name search covers documents, folders, and each
-repository's main checkout. A project keeps its repository out with
+repository's main checkout, each file once: a library folder that a served
+folder already reaches (inside it, or through a link at its top) is searched
+there. On a server only this machine can reach, or for its owner, a
+workspace's folder has a ⋯ menu that makes it a section of the workspace, or
+puts it back. A project keeps its repository out with
 `bunko doc project PATH --hide-worktrees`; a server keeps the whole library out
 with `--no-library`.
 
@@ -78,6 +81,7 @@ Each person on a machine has their own servers.
 | `--hidden` | off | Also list and serve dotfiles |
 | `--temp` | off | Serve the folders only until the server stops, without saving them |
 | `--allow-home` | off | Serve your home folder without asking first (it asks in a terminal, and refuses otherwise) |
+| `--no-index` | off | Keep no name-search index: a name search reads the folders instead, for up to 3 seconds |
 | `--no-library` | off | Don't show your library's projects and workspaces, or their repositories |
 | `--name NAME` | from the folder | The workspace's name, for one folder |
 | `--server NAME` | your default server | A named server, with its own port and workspaces |
@@ -86,6 +90,32 @@ Each person on a machine has their own servers.
 | `--cache-dir DIR` | `~/.cache/bunko` | Where thumbnails are cached |
 | `-v, --verbose` | off | Log every request to stderr |
 | `--version` | | Print the version |
+
+**Name search** (`Ctrl+K`) looks names up in an index: an SQLite file on
+disk, not in memory, so the server stays small (about 40 MB with a
+500,000-name index). Each server keeps its own file in `~/.cache/bunko/index/`,
+builds it when it starts, rebuilds it in the background every couple of
+minutes while you search, and deletes it when it stops. As a guide, 500,000
+names take about 70 MB of disk and a search about 50 ms.
+
+The index is built by a walk that decides how far to read each folder,
+shallow folders first:
+
+- **Crowded folders** (more than 1,000 entries) are indexed with their
+  subfolders' names but not their files, and not walked into.
+- **Collections** (50 or more subfolders that look alike, such as a sweep's
+  runs or a dataset's clips) are indexed with their subfolders' names, and not
+  walked into. Bunko compares a sample of the subfolders' contents, with
+  numbers and hashes ignored.
+- **A budget** of 2 million names (about 300 MB of disk) caps the rest; since
+  the walk is shallow first, what's left out is the deepest.
+
+Crowded folders and collections are still there to browse, and Contents
+search reads them when set to Everything. On a 2.4-million-file research
+folder the index holds about 400,000 names and builds in about 5 seconds.
+
+- **`--no-index`** keeps no file: each name search then reads the folders for
+  up to 3 seconds and shows what it found.
 
 ## Access control
 

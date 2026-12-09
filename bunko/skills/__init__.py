@@ -124,7 +124,7 @@ After that, change anything by asking Claude:
                                                 a PDF, a website, an image)
   theme          the page's structure           "use the one-column theme for short updates"
   document kind  report, status, explainer...   "add a document kind for weekly updates"
-  workspace      projects that belong together  "put this repo in the Resideo workspace"
+  workspace      projects that belong together  "put this repo in the Acme workspace"
   layout         folders, and what goes where   "put write-ups in notes/"
   keep           a document in the repository   "keep this explainer in docs/"
   scope          where a change applies         "only for this project" / "everywhere I work"

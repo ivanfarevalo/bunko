@@ -236,24 +236,45 @@ kbd {
 
 /* Recent, favorites, tags */
 .place {
-  margin-bottom: 6px;
+  margin-bottom: 12px;
 }
+/* A section's heading: a small uppercase label, its collapse arrow on the right. */
 .place-head {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 6px 0 4px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px 0 10px;
   border-radius: 6px;
   background-color: var(--side);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
   cursor: pointer;
   user-select: none;
+}
+.place-head .title {
+  order: 1;
+}
+.place-head .count {
+  order: 2;
+}
+.place-head .tools {
+  order: 3;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.place-head .chev {
+  order: 4;
+  margin-left: auto;
+}
+.place-head:has(.tools) .chev {
+  margin-left: 0;
 }
 /* Opaque even on hover, so rows don't show through a stuck heading. */
 .place-head:hover {
@@ -261,8 +282,8 @@ kbd {
   color: var(--text);
 }
 .place-head .chev svg.i {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
 }
 .place-head .title {
   display: flex;
@@ -321,17 +342,18 @@ kbd {
   text-align: left;
 }
 /* The library's sections: groupings look like headings, not folders */
+/* Rows under a section's heading sit one level in from it */
+#library,
+#files-head:not([hidden]) + #tree {
+  --base: 1;
+}
 .row.group {
-  color: var(--muted);
-  font-size: 12.5px;
+  color: var(--text);
   font-weight: 500;
 }
-.row.group:hover {
-  color: var(--text);
-}
 .row.group > svg.i {
-  width: 14px;
-  height: 14px;
+  width: 17px;
+  height: 17px;
 }
 .row.group .count {
   color: var(--faint);
@@ -350,48 +372,16 @@ kbd {
   width: 13px;
   height: 13px;
 }
-.pick-workspace {
-  margin-left: auto;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 4px;
-  color: var(--muted);
-}
-.pick-workspace:hover {
-  background: var(--active);
-  color: var(--text);
-}
-#workspace-menu .pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 6px;
-  text-align: left;
-}
-#workspace-menu .pick:hover,
-#workspace-menu .pick.sel {
-  background: var(--hover);
-}
-#workspace-menu .pick.sel {
-  font-weight: 600;
-}
 .crumb-group {
   padding: 2px 5px;
   color: var(--muted);
   flex: none;
 }
-#workspace-menu {
-  bottom: auto;
-  width: 240px;
-  padding: 10px;
-}
 .place-row.missing {
   color: var(--faint);
 }
 .place-row .row-tools,
+#library .row .row-tools,
 #tree .row .row-tools {
   display: none;
   flex: none;
@@ -399,11 +389,13 @@ kbd {
   margin-left: auto;
 }
 .place-row:hover .row-tools,
+#library .row:hover .row-tools,
 #tree .row:hover .row-tools,
 #tree .row .row-tools:has(.confirm) {
   display: inline-flex;
 }
 .place-row .row-x,
+#library .row .row-x,
 #tree .row .row-x {
   display: inline-flex;
   align-items: center;
@@ -416,6 +408,7 @@ kbd {
   line-height: 1;
 }
 .place-row .row-x:hover,
+#library .row .row-x:hover,
 #tree .row .row-x:hover {
   background: var(--active);
   color: var(--text);
@@ -495,6 +488,52 @@ kbd {
 .chip button:hover {
   color: var(--text);
 }
+.popover.foldermenu {
+  left: auto;
+  bottom: auto;
+  width: 292px;
+}
+.foldermenu .menu-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.foldermenu .icon-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px 0 2px;
+}
+.foldermenu .icon-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.foldermenu .icon-choice:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.foldermenu .icon-choice.sel {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.foldermenu .icon-choice svg.i {
+  width: 17px;
+  height: 17px;
+}
+.foldermenu .menu-action {
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.foldermenu .menu-action:hover {
+  background: var(--hover);
+}
 .popover.tagmenu {
   left: auto;
   bottom: auto;
@@ -561,9 +600,9 @@ kbd {
 .row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 6px 0 calc(4px + var(--d, 0) * 16px);
+  gap: 7px;
+  height: 30px;
+  padding: 0 6px 0 calc(4px + (var(--base, 0) + var(--d, 0)) * 16px);
   border-radius: 6px;
   color: var(--text);
   white-space: nowrap;
@@ -701,6 +740,32 @@ kbd {
   font-size: 12px;
   color: var(--text);
   background: var(--hover);
+}
+.search-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: -2px 8px 8px;
+}
+.search-kinds[hidden] {
+  display: none;
+}
+.search-kinds button {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-kinds button:hover {
+  color: var(--text);
+}
+.search-kinds button.on {
+  border-color: transparent;
+  background: var(--active);
+  color: var(--text);
+  font-weight: 500;
 }
 .search-scope {
   display: flex;

@@ -257,7 +257,7 @@ skill asks where each change applies, defaulting to the folder Bunko serves.
 
 Colors and fonts are a **style**; the page's structure is a **theme**. They
 were one thing, so giving a folder its own colors meant a matching copy of
-every theme (a Resideo house and a Resideo brief), and every color change
+every theme (a team's house and a team's brief), and every color change
 twice. Now a style is chosen where you are (a scope setting) and a theme by the
 kind of document, and any style works with any theme. Themes use only the
 style's tokens; the house colors moved into the built-in house style, and
@@ -282,7 +282,7 @@ words now, each for one thing:
   a project sets.
 
 A document goes to the closest experiment or project, as git finds a repo.
-Projects are optional (a shared workspace like Ivan's Resideo folder needs
+Projects are optional (a shared workspace like a team's shared folder needs
 only an experiments folder), and "project" was preferred to more generic names
 because people say it out loud and it fits repos and experiments alike; a
 project's experiments are called experiments, not projects, to avoid "a

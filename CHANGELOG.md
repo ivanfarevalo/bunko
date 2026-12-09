@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.9.1
+
+Search that fits in a few megabytes, content search by kind of file, and a
+sidebar that reads like a menu, with a workspace's folders in one place.
+
+- **The index is an SQLite file** in `~/.cache/bunko/index/`, one per server,
+  deleted when it stops. On a folder of 2.4 million files the server went
+  from 1.9 GB of memory (and an incomplete index) to about 40 MB, with a
+  67 MB file and searches in about 50 ms.
+- **The index decides how far to read each folder,** walking shallow folders
+  first. Crowded folders (more than 1,000 entries) and collections (50 or more
+  subfolders that look alike: a sweep's runs, a dataset's clips) are indexed
+  with their subfolders' names but not walked into, and a budget of 2 million
+  names caps the rest. A 2.4-million-file folder indexes about 400,000 names
+  in about 5 seconds. The index also keeps a map of the folders, for search
+  and, later, for agents.
+- **Content search reads kinds of file:** Documents (the default), Data, Code,
+  or Everything, chosen by chips under the search box. The first three read
+  the files the index knows, so a search of the documents finishes in a
+  fraction of a second instead of stopping at the time limit; Everything
+  reads every folder live.
+- **PDF, Word and Excel are searchable by their text,** extracted once and
+  cached; PDFs need `pdftotext`.
+- **`--no-index`** keeps no index: name search then reads the folders for a
+  few seconds per search.
+- **The sidebar lists every workspace** under a Workspaces section, in place
+  of one workspace at a time with a picker, and every section and grouping
+  indents what's inside it, Files included.
+- **A workspace's folders live in one place:** `workspaces/<name>/folders/`
+  in the library, holding folders of its own and links to folders elsewhere.
+  `bunko doc workspace add` links a folder there (it used to list it in
+  `bunko.json`; listed folders still show), and a workspace's own documents
+  go there too. Its `bunko.json` and `styles/` no longer show in the sidebar.
+- **Workspace sections:** any of a workspace's folders can be shown right
+  under the workspace with an icon of its own, from the folder's ⋯ menu or
+  `bunko doc workspace section`.
+- **The sidebar reads like a menu:** section headings are small uppercase
+  labels with their arrow on the right, and groupings (a workspace, Projects,
+  a project, Worktrees, Folders) are full-size items with their own icons.
+  Rows are a little taller.
+- **Each file is indexed once:** library folders inside a served folder (a
+  repository, a workspace's folder), or that a served folder links to at its
+  top, no longer add a second copy.
+
 ## 0.9.0
 
 Your workspaces and projects in the sidebar.

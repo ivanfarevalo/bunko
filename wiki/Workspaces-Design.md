@@ -20,7 +20,7 @@ across all of them. Adding one doesn't start a new server or take a new port.
 ```
 http://localhost:8099/
 ├── notes      ~/notes
-├── resideo    ~/Resideo
+├── acme       ~/Acme
 └── app        ~/code/app          (added by /bunko when the project was set up)
 ```
 
@@ -34,7 +34,7 @@ folders inside workspaces where documents go.
 
 ```bash
 bunko                         # serve this folder: start the server if it isn't up, and add the folder as a workspace
-bunko ~/Resideo               # the same, for that folder
+bunko ~/Acme                  # the same, for that folder
 bunko ~/code/app --name app   # choose the workspace's name
 bunko up                      # start the server with the saved workspaces, adding nothing (for tmux, services)
 bunko remove app              # stop serving it; nothing on disk changes
@@ -69,8 +69,8 @@ Every path gets its workspace name as the first segment:
 
 | Today | With workspaces |
 |---|---|
-| `/#/experiments/x/report.html` (app) | `/#/resideo/experiments/x/report.html` |
-| `/experiments/x/report.html` (raw file) | `/resideo/experiments/x/report.html` |
+| `/#/experiments/x/report.html` (app) | `/#/acme/experiments/x/report.html` |
+| `/experiments/x/report.html` (raw file) | `/acme/experiments/x/report.html` |
 
 Always prefixed, from the first workspace: prefixing only once a second one is
 added would change every URL that day, breaking links people already shared.
@@ -89,7 +89,7 @@ against the workspace of the page that asked for them, from the request's
 Referer, and fall back to the first workspace. Relative links need nothing,
 since raw files keep their folder structure under the prefix.
 
-Names: a folder's base name by default, made URL-safe (`Resideo` → `resideo`),
+Names: a folder's base name by default, made URL-safe (`Acme` → `acme`),
 unique on the server, `--name` to choose. Names can't start with `__`
 (`/__bunko/` is the app's own). A workspace name wins over a same-named
 top-level folder of the first workspace; `bunko add` warns when that happens.

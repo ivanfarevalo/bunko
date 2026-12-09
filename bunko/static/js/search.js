@@ -19,8 +19,39 @@ export let selected = -1;
 
 export let searchMode = "names";
 
+// The kinds of file content search reads: some of documents, data and code, or none for everything.
+const KIND_NAMES = { documents: "documents", data: "data", code: "code" };
+let searchKinds = store.get("searchKinds", ["documents"]).filter((kind) => kind in KIND_NAMES);
+const kindsBox = $("#search-kinds");
+
+function showKinds() {
+  kindsBox.hidden = searchMode !== "contents";
+  for (const button of kindsBox.querySelectorAll("button")) {
+    const kind = button.dataset.kind;
+    const on = kind === "everything" ? !searchKinds.length : searchKinds.includes(kind);
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-pressed", String(on));
+  }
+}
+
+function pickKind(kind) {
+  if (kind === "everything") searchKinds = [];
+  else if (searchKinds.includes(kind)) searchKinds = searchKinds.filter((item) => item !== kind);
+  else searchKinds = [...searchKinds, kind];
+  store.set("searchKinds", searchKinds);
+  showKinds();
+  if (input.value.trim()) runSearch();
+}
+
+function kindsLabel(kinds) {
+  if (!kinds?.length) return "every file";
+  const names = kinds.map((kind) => KIND_NAMES[kind]);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+}
+
 export function setSearchMode(mode) {
   searchMode = mode;
+  showKinds();
   for (const button of document.querySelectorAll(".search-modes button")) {
     button.classList.toggle("on", button.dataset.mode === mode);
     button.setAttribute("aria-selected", button.dataset.mode === mode);
@@ -74,7 +105,7 @@ export async function runContentSearch(query, seq) {
     return;
   }
   results.replaceChildren(h("div", { class: "none-found" }, "Searching…"));
-  const data = await api("grep", { q: query, ...scope() });
+  const data = await api("grep", { q: query, kinds: searchKinds.join(","), ...scope() });
   if (seq !== searchSeq) return;
   const files = new Map();
   for (const hit of data.results) {
@@ -88,7 +119,7 @@ export async function runContentSearch(query, seq) {
         "a",
         {
           class: "row hit",
-          href: appUrl(path, { line: hits[0].line, q: query }),
+          href: appUrl(path, hits[0].extracted ? { q: query } : { line: hits[0].line, q: query }),
           title: visiblePath(path),
           onclick: closeDrawer,
         },
@@ -105,8 +136,13 @@ export async function runContentSearch(query, seq) {
       rows.push(
         h(
           "a",
-          { class: "snip", href: appUrl(path, { line: hit.line, q: query }), onclick: closeDrawer },
-          h("span", { class: "ln" }, String(hit.line)),
+          // A PDF, Word or Excel hit is a line of the file's text: open the file, not a line of it.
+          {
+            class: "snip",
+            href: appUrl(path, hit.extracted ? { q: query } : { line: hit.line, q: query }),
+            onclick: closeDrawer,
+          },
+          h("span", { class: "ln" }, hit.extracted ? "" : String(hit.line)),
           h("span", { class: "tx" }, markSpans(hit.text, hit.marks)),
         ),
       );
@@ -115,9 +151,10 @@ export async function runContentSearch(query, seq) {
   const total = data.results.length;
   let summary = total
     ? `${total.toLocaleString()} line${total === 1 ? "" : "s"} in ${files.size.toLocaleString()} file${files.size === 1 ? "" : "s"}`
-    : "No matches.";
+    : `No matches in ${kindsLabel(data.kinds)}.`;
   if (data.truncated) summary += ` · showing the first ${total}`;
   if (data.partial) summary += " · stopped early, so there may be more";
+  if (total) summary += ` · in ${kindsLabel(data.kinds)}`;
   summary += ` · ${data.engine}, ${data.seconds}s`;
   rows.push(h("div", { class: "none-found" }, summary));
   results.replaceChildren(...rows);
@@ -176,7 +213,11 @@ export async function runSearch() {
     );
   });
   if (!rows.length) {
-    const hint = data.indexing ? "Still indexing, so more results may appear." : "No files match.";
+    const hint = data.indexing
+      ? "Still indexing, so more results may appear."
+      : data.index === false
+        ? "No files match in the folders read so far."
+        : "No files match.";
     rows.push(h("div", { class: "none-found" }, hint));
   }
   results.replaceChildren(...rows);
@@ -201,6 +242,7 @@ export function showFooter(info) {
   const count = info.indexed.toLocaleString();
   let text = info.indexing ? `Indexing… ${count} items` : `${count} items indexed`;
   if (info.truncated) text += " (index full)";
+  if (info.index === false) text = "Name search reads the disk";
   $("#foot-text").textContent = text;
   $("#foot-text").title =
     (state.config.workspaces || []).map((workspace) => workspace.root).join("\n") || state.config.root;
@@ -213,6 +255,10 @@ export async function watchIndexing() {
 }
 
 export function setupSearch() {
+  for (const button of kindsBox.querySelectorAll("button")) {
+    button.addEventListener("click", () => pickKind(button.dataset.kind));
+  }
+  showKinds();
   scopeBox.querySelector("input").checked = store.get("searchHere", false);
   scopeBox.querySelector("input").addEventListener("change", (event) => {
     store.set("searchHere", event.target.checked);

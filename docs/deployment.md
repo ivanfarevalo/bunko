@@ -39,10 +39,11 @@ server's PATH:
 | `ffmpeg` | Thumbnails for large images and video posters in galleries | Galleries load full images and show icons for videos |
 | `ffprobe` (ships with ffmpeg) | Exact frame rate, frame count, and codec for the video tools | The frame rate is estimated in the browser during playback |
 | `rg` ([ripgrep](https://github.com/BurntSushi/ripgrep)) | Fast content search; searches files up to 64 MB | A slower Python search over files up to 5 MB |
+| `pdftotext` (from poppler) | Content search inside PDFs | PDFs aren't searched |
 
 ```bash
-sudo apt install ffmpeg ripgrep     # Debian, Ubuntu
-brew install ffmpeg ripgrep         # macOS
+sudo apt install ffmpeg ripgrep poppler-utils   # Debian, Ubuntu
+brew install ffmpeg ripgrep poppler             # macOS
 ```
 
 ## In the foreground

@@ -38,6 +38,7 @@ class Root:
     """
 
     def __init__(self, path: str, show_hidden: bool = False, hide=()):
+        self.given = os.path.abspath(path)
         self.real = os.path.realpath(path)
         self.show_hidden = show_hidden
         self.hide = frozenset(hide)
@@ -103,12 +104,24 @@ class Workspaces:
         return self.catalog.roots if self.catalog else {}
 
     def searchable(self) -> list:
-        """(name, Root) for every folder search covers: the served ones, then the library's."""
-        library = self.library_roots()
+        """(name, Root) for every folder search covers, each file once: the served folders, then the library's
+        folders that aren't inside one already covered (by its path as given, or its real path, or where a link at
+        the top of a served folder leads)."""
         wanted = self.catalog.searchable if self.catalog else set()
-        return list(self.roots.items()) + [
-            (name, root) for name, root in library.items() if name in wanted
+        covered = [
+            (place, root) for root in self.roots.values() for place in (root.given, root.real)
         ]
+        for root in self.roots.values():
+            covered.extend((target, None) for target in _linked_folders(root))
+        out = list(self.roots.items())
+        library = sorted(self.library_roots().items(), key=lambda item: len(item[1].real))
+        for name, root in library:
+            places = (root.given, root.real)
+            if name not in wanted or any(_covers(c, p) for p in places for c in covered):
+                continue
+            covered.extend((place, root) for place in places)
+            out.append((name, root))
+        return out
 
     def get(self, name: str) -> Root:
         return self.roots.get(name) or self.library_roots()[name]
@@ -178,6 +191,37 @@ def workspace_name(path: str, taken=()) -> str:
     while name in taken:
         name, number = f"{base}-{number}", number + 1
     return name
+
+
+def _covers(covered: tuple, path: str) -> bool:
+    """Whether a walk of a covered folder reaches path: it's inside, and not under a name the walk hides."""
+    folder, root = covered
+    if not _inside(path, folder):
+        return False
+    first = os.path.relpath(path, folder).split(os.sep)[0]
+    return not (root and first in root.hide)
+
+
+def _linked_folders(root: Root) -> list:
+    """Where the links at the top of a served folder lead, for the folders search reaches through them."""
+    out = []
+    try:
+        with os.scandir(root.real) as listing:
+            for entry in listing:
+                if entry.is_symlink() and root.visible(entry.name, top=True):
+                    target = os.path.realpath(entry.path)
+                    if os.path.isdir(target) and root.allowed_target(target):
+                        out.append(target)
+    except OSError:
+        pass
+    return out
+
+
+def _inside(path: str, folder: str) -> bool:
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:
+        return False
 
 
 def is_utf8(name: str) -> bool:

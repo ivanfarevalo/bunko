@@ -71,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="serve your home folder without asking first",
     )
     parser.add_argument(
+        "--no-index",
+        action="store_true",
+        help="keep no name-search index on disk: a name search reads the folders instead, for up to a few seconds",
+    )
+    parser.add_argument(
         "--no-library",
         action="store_true",
         help="don't show your Bunko library's projects and workspaces (and their repositories)",
@@ -262,8 +267,14 @@ def serve(argv, adding: bool = True) -> None:
     threading.Thread(
         target=watch_saved, args=(name, handler, args.hidden, record_now), daemon=True
     ).start()
-    # systemd stops services with SIGTERM; exiting through Python lets `finally` clean up.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
+    # systemd stops services with SIGTERM; exiting through Python lets `finally` and atexit clean up, and a
+    # second SIGTERM during that cleanup is ignored rather than cutting it short.
+    def stop(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -473,7 +484,7 @@ def build_server(args, folders=None) -> Server:
     if catalog:
         catalog.refresh()
     root = Workspaces(folders, args.hidden, catalog)
-    index = SearchIndex(root)
+    index = SearchIndex(root, enabled=not getattr(args, "no_index", False))
     tokens = TokenStore(args.token_file) if args.token else None
     if tokens and args.new_token:
         tokens.rotate()
@@ -531,6 +542,8 @@ def print_banner(server: Server, args) -> None:
     notes = ["read-only"]
     if args.hidden:
         notes.append("dotfiles visible")
+    if not handler.index.enabled:
+        notes.append("no name index")
     notes.append(
         {
             "open": "no access control",

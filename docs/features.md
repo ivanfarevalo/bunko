@@ -95,14 +95,32 @@ Every word must appear somewhere in the path, so `audit report html` finds
 first. The index refreshes in the background when it's more than two minutes
 old, and searching works while the first build is still running.
 
-**Contents** (`Ctrl+Shift+F`) searches inside files, ignoring case. It uses
-[ripgrep](https://github.com/BurntSushi/ripgrep) if it's installed and a Python
-fallback if not. Results are grouped by file, with the matching line, its
-number, and the match highlighted. Choosing a result opens the file there:
+**Contents** (`Ctrl+Shift+F`) searches inside files, ignoring case. Chips
+under the box choose what it reads, and the choice is remembered:
+
+| Chip | Files |
+|---|---|
+| **Documents** (the default) | Markdown, HTML, text, PDF, Word and Excel |
+| **Data** | CSV, JSON, YAML, TOML, XML and logs |
+| **Code** | source files and notebooks |
+| **Everything** | every file, read live from disk |
+
+Documents, Data and Code can be combined. They read the files the name index
+knows about, which leaves out the insides of crowded folders and collections
+(see [cli.md](cli.md#serving)), so they finish quickly and completely.
+Everything reads every folder, big ones included, until the time limit.
+PDF, Word and Excel are searched through their text, extracted once and
+cached in `~/.cache/bunko/text/`; PDFs need `pdftotext`.
+
+It uses [ripgrep](https://github.com/BurntSushi/ripgrep) if it's installed and
+a Python fallback if not. Results are grouped by file, with the matching line,
+its number, and the match highlighted. Choosing a result opens the file there:
 
 - **Text and code:** scrolled to the line, with the line marked.
 - **Markdown:** the term highlighted, scrolled to the matching occurrence.
 - **Tables:** the row filter pre-filled with the term.
+- **PDF, Word and Excel:** the file itself (the line is in its extracted text,
+  so there's no line number).
 
 Both modes skip dotfiles, `node_modules`, `__pycache__`, `site-packages`, and
 `venv`. Content search also skips binary files, files over 64 MB (5 MB without

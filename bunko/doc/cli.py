@@ -222,13 +222,25 @@ def build_parser() -> argparse.ArgumentParser:
         "workspace",
         help="list, start, or change workspaces: projects and folders that belong together",
     )
-    spaces.add_argument("action", choices=["list", "show", "new", "add", "remove"])
+    spaces.add_argument("action", choices=["list", "show", "new", "add", "remove", "section"])
     spaces.add_argument("name", nargs="?")
     spaces.add_argument(
         "paths",
         nargs="*",
         metavar="PATH",
-        help="projects (a repository, or a project's library folder) or other folders",
+        help="projects (a repository, or a project's library folder) or other folders, which are linked into "
+        "the workspace's folders/; for section, the name of one of its folders",
+    )
+    spaces.add_argument(
+        "--icon",
+        default="folder",
+        choices=library.SECTION_ICONS,
+        help="section: the icon the folder is drawn with (default: folder)",
+    )
+    spaces.add_argument(
+        "--off",
+        action="store_true",
+        help="section: put the folder back among the workspace's folders",
     )
     spaces.add_argument(
         "--allow-home",
@@ -603,7 +615,8 @@ def _start_workspace(lib: str, name: str) -> str:
     folder = library.workspace_folder(lib, name)
     path = os.path.join(folder, library.FILE)
     if not os.path.isfile(path):
-        library.write(path, {"folders": []})
+        library.write(path, {})
+    os.makedirs(os.path.join(folder, library.FOLDERS), exist_ok=True)
     return folder
 
 
@@ -667,11 +680,20 @@ def _members(lib: str, name: str) -> dict:
         for project, _folder, data in library.projects(lib)
         if data.get("workspace") == os.path.basename(folder)
     ]
+    sections = record.get("sections") if isinstance(record.get("sections"), dict) else {}
     return {
         "workspace": os.path.basename(folder),
         "folder": folder,
         "projects": projects,
-        "folders": record.get("folders", []),
+        "folders": [
+            {
+                "name": label,
+                "path": path,
+                "real": os.path.realpath(path),
+                **({"section": sections[label]} if label in sections else {}),
+            }
+            for label, path in library.workspace_folders(folder, record)
+        ],
     }
 
 
@@ -693,6 +715,19 @@ def cmd_workspace(args) -> None:
         if not exists:
             raise ConfigError(f"No workspace named {args.name!r}")
         emit(_members(lib, args.name))
+        return
+    if args.action == "section":
+        if not exists:
+            raise ConfigError(f"No workspace named {args.name!r}")
+        if len(args.paths) != 1:
+            raise ConfigError(
+                "workspace section needs one folder: the name of one of the workspace's folders"
+            )
+        try:
+            library.set_section(folder, args.paths[0], None if args.off else args.icon)
+        except library.LibraryError as error:
+            raise ConfigError(str(error)) from None
+        emit({**_members(lib, args.name), "link": workspace.link(folder)})
         return
     folder = _start_workspace(lib, args.name)
     name = os.path.basename(folder)
@@ -723,14 +758,33 @@ def cmd_workspace(args) -> None:
             elif library.read(os.path.join(project, library.FILE)).get("workspace") == name:
                 changes.append(_join(project, False))
             continue
-        record = library.read(record_path)
-        folders = [item for item in record.get("folders", []) if item != path]
         if args.action == "add":
-            folders.append(path)
-        record["folders"] = folders
-        library.write(record_path, record)
-        changes.append({"folder": path, "workspace": name if args.action == "add" else None})
+            if _inside_real(path, folder):
+                changes.append({"folder": path, "workspace": name})  # already one of its own
+                continue
+            link = library.link_folder(folder, path)
+            changes.append({"folder": path, "workspace": name, "link": link})
+            continue
+        removed = library.unlink_folder(folder, path)
+        record = library.read(record_path)
+        listed = record.get("folders") or []
+        if path in listed:  # listed in the record, from before folders/
+            record["folders"] = [item for item in listed if item != path]
+            if not record["folders"]:
+                record.pop("folders")
+            library.write(record_path, record)
+        elif not removed:
+            raise ConfigError(
+                f"{path} isn't linked in workspace {name!r}. Its own folders (not links) are only removed by "
+                "the user."
+            )
+        changes.append({"folder": path, "workspace": None})
     emit({**_members(lib, name), "changed": changes, "link": workspace.link(folder)})
+
+
+def _inside_real(path: str, folder: str) -> bool:
+    real, base = os.path.realpath(path), os.path.realpath(folder)
+    return os.path.commonpath([real, base]) == base
 
 
 def cmd_keep(args) -> None:
