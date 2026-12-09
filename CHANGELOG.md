@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased (0.9.1)
+## 0.9.1
 
-The name-search index moves out of memory, onto disk.
+Search that fits in a few megabytes, content search by kind of file, and a
+sidebar that reads like a menu, with a workspace's folders in one place.
 
 - **The index is an SQLite file** in `~/.cache/bunko/index/`, one per server,
   deleted when it stops. On a folder of 2.4 million files the server went
@@ -35,14 +36,13 @@ The name-search index moves out of memory, onto disk.
 - **Workspace sections:** any of a workspace's folders can be shown right
   under the workspace with an icon of its own, from the folder's ⋯ menu or
   `bunko doc workspace section`.
-- Name search no longer indexes a folder twice when a served folder links to
-  a library folder at its top.
 - **The sidebar reads like a menu:** section headings are small uppercase
   labels with their arrow on the right, and groupings (a workspace, Projects,
   a project, Worktrees, Folders) are full-size items with their own icons.
   Rows are a little taller.
 - **Each file is indexed once:** library folders inside a served folder (a
-  repository, a workspace's folder) no longer add a second copy.
+  repository, a workspace's folder), or that a served folder links to at its
+  top, no longer add a second copy.
 
 ## 0.9.0
 
