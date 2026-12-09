@@ -196,11 +196,24 @@ Files                         the served folders ("Other folders")
   yes (agreed 2026-12-07: handy on a laptop): `bunko ~` asks in the terminal,
   and the `bunko doc` commands that record a folder refuse it without
   `--allow-home`, so the agent asks the user first. `bunko.json` is hidden.
-- **Two kinds of workspace folder:** its own folder in the library
-  (`workspaces/<name>/`, shown as Documents), and the folders it lists from
-  anywhere on disk (shown under Folders), which stay where they are.
+- **A workspace's folders are one directory** (0.9.1):
+  `workspaces/<name>/folders/`, holding folders of its own and links to
+  folders anywhere on disk, which stay where they are. Its own documents go
+  there too. The sidebar shows them under Folders; `bunko.json` and `styles/`
+  beside it stay out of sight, and a workspace's Documents row shows only
+  for older files still at its top. Before 0.9.1 a workspace listed folders
+  in its `bunko.json` (`"folders"`); those still show.
+- **Sections** (0.9.1): any of a workspace's folders can be shown right
+  under the workspace, with an icon of its own, instead of under Folders,
+  for what the workspace is mostly about (its experiments, say). Made from
+  the folder's ⋯ menu (on a server only this machine reaches, or for its
+  owner) or `bunko doc workspace section`, and saved in the workspace's
+  `bunko.json` (`"sections": {"experiments": "flask"}`), so every server
+  shows it.
 - Search covers documents, workspace folders, and each main checkout (not the
-  other worktrees, which would repeat it).
+  other worktrees, which would repeat it). A workspace folder that a served
+  folder already reaches, inside it or through a link at its top, is searched
+  there, once.
 
 **Experiments** in a project or a workspace start in its library folder,
 `experiments/<date>_<name>/`. The folder is made with the first experiment,

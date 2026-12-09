@@ -232,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.change_places()
             if path == PREFIX + "api/workspaces":
                 return self.change_workspaces()
+            if path == PREFIX + "api/library":
+                return self.change_library()
             return self.send_text(HTTPStatus.NOT_IMPLEMENTED, "bunko is read-only")
         if decision.cookie:
             self.pending.append(("Set-Cookie", decision.cookie))
@@ -544,6 +546,32 @@ class Handler(BaseHTTPRequestHandler):
         self.index.built_at = 0
         self.index.refresh()
         return self.send_json({"workspaces": list(self.root.roots)})
+
+    def change_library(self) -> None:
+        """Make a workspace's folder a section of its own, or put it back among its folders:
+        {"op": "section", "workspace": NAME, "folder": NAME, "icon": ICON or null}. Only the workspace's
+        bunko.json changes."""
+        catalog = self.root.catalog
+        if not catalog:
+            return self.not_found()
+        if not self.may_manage():
+            return self.send_error_json("only the server's owner can do that", HTTPStatus.FORBIDDEN)
+        change = self.read_change()
+        if change is None:
+            return None
+        icon = change.get("icon")
+        if (
+            change.get("op") != "section"
+            or not isinstance(change.get("workspace"), str)
+            or not isinstance(change.get("folder"), str)
+            or not (icon is None or isinstance(icon, str))
+        ):
+            return self.send_error_json("bad request", HTTPStatus.BAD_REQUEST)
+        try:
+            catalog.section(change["workspace"], change["folder"], icon)
+        except (ValueError, OSError) as error:
+            return self.send_error_json(str(error), HTTPStatus.BAD_REQUEST)
+        return self.send_json({"library": catalog.library, **catalog.view})
 
     def list_dir(self, real: str) -> list:
         entries = []

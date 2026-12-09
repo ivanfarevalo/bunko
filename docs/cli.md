@@ -41,8 +41,8 @@ projects and workspaces in your Bunko library (`~/Bunko`, see
 [documents.md](documents.md#the-library-projects-workspaces-and-experiments)),
 as sections of the sidebar above Files:
 
-- **Workspaces**: each workspace, with its own Documents, its Projects, and
-  its other Folders;
+- **Workspaces**: each workspace, with its sections (folders shown right
+  under it, each with its own icon), its Projects, and its other Folders;
 - **Projects**: every project, in a workspace or not. Each has its Documents
   (its folder in the library) and its Worktrees: the repository's main
   checkout first, then every other `git worktree`, as they come and go. A
@@ -53,10 +53,13 @@ worktree, and each folder are real files. They live at paths no served folder
 can have: `/#/_projects/<project>/documents/…`,
 `/#/_projects/<project>/worktrees/<worktree>/…`,
 `/#/_projects/<project>/folder/<folder>/…` (a project without git),
-`/#/_workspaces/<workspace>/documents/…`, and
-`/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
+and `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
 `bunko doc` links point there. Name search covers documents, folders, and each
-repository's main checkout, each file once. A project keeps its repository out with
+repository's main checkout, each file once: a library folder that a served
+folder already reaches (inside it, or through a link at its top) is searched
+there. On a server only this machine can reach, or for its owner, a
+workspace's folder has a ⋯ menu that makes it a section of the workspace, or
+puts it back. A project keeps its repository out with
 `bunko doc project PATH --hide-worktrees`; a server keeps the whole library out
 with `--no-library`.
 

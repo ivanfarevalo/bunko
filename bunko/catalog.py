@@ -5,8 +5,8 @@ Each real folder gets a path a served folder can never have (their names never s
     _projects/<project>/documents/...          the project's folder in the library
     _projects/<project>/worktrees/<tree>/...   each checkout of its repository, the main checkout ("main") first
     _projects/<project>/folder/<name>/...      a project without git: its own folder
-    _workspaces/<name>/documents/...           a workspace's own folder in the library
-    _workspaces/<name>/folders/<folder>/...    the other folders it lists
+    _workspaces/<name>/documents/...           a workspace's own folder in the library, less its settings and folders/
+    _workspaces/<name>/folders/<folder>/...    each folder in its folders/ directory (or listed in its record)
 
 The library is written by agents as well as people, so a record can't make the server show everything: no folder
 may be the filesystem root, or a folder holding the home folder. The home folder itself needs the user's yes when
@@ -43,6 +43,15 @@ def servable(path) -> bool:
     if not isinstance(path, str) or not path or not os.path.isdir(path):
         return False
     return reach(path) != "everything"
+
+
+def _has_documents(root: Root) -> bool:
+    """Whether a workspace's own folder holds anything to show, besides its settings and folders."""
+    try:
+        with os.scandir(root.real) as listing:
+            return any(root.visible(entry.name, top=True) for entry in listing)
+    except OSError:
+        return False
 
 
 def is_checkout(path) -> bool:
@@ -101,22 +110,34 @@ class Catalog:
         workspaces = []
         for name, folder, record in library.workspaces(self.library):
             documents = f"{WORKSPACES}/{name}/documents"
-            roots[documents] = Root(folder, self.show_hidden, hide)
+            own = Root(folder, self.show_hidden, library.SETTINGS)
+            roots[documents] = own
             searchable.add(documents)
+            sections = record.get("sections")
+            sections = sections if isinstance(sections, dict) else {}
             folders, taken = [], []
-            for given in record.get("folders") or []:
+            for label, given in library.workspace_folders(folder, record):
                 if not servable(given):
                     continue
-                label = workspace_name(given, taken)
-                taken.append(label)
-                key = f"{WORKSPACES}/{name}/folders/{label}"
+                part = workspace_name(given, taken)
+                taken.append(part)
+                key = f"{WORKSPACES}/{name}/folders/{part}"
                 roots[key] = Root(given, self.show_hidden)
                 searchable.add(key)
-                folders.append({"name": label, "path": key, "root": os.path.abspath(given)})
+                icon = sections.get(label)
+                folders.append(
+                    {
+                        "name": label,
+                        "path": key,
+                        "root": os.path.abspath(given),
+                        "section": icon if isinstance(icon, str) and icon else None,
+                    }
+                )
             workspaces.append(
                 {
                     "name": name,
                     "documents": documents,
+                    "has_documents": _has_documents(own),
                     "root": folder,
                     "projects": [p["name"] for p in projects if p["workspace"] == name],
                     "folders": folders,
@@ -128,6 +149,18 @@ class Catalog:
         self.roots, self.searchable = roots, searchable
         self.view = {"projects": projects, "workspaces": workspaces}
         return changed
+
+    def section(self, workspace: str, folder: str, icon: str | None) -> None:
+        """Make one of a workspace's folders a section of its own (see library.set_section); ValueError when
+        there's no such workspace or folder."""
+        from .doc import library
+
+        for name, path, _record in library.workspaces(self.library):
+            if name == workspace:
+                library.set_section(path, folder, icon)
+                self.refresh()
+                return
+        raise ValueError(f"no workspace {workspace!r}")
 
     def worktrees(self, repo) -> list:
         """The repository's checkouts, the main one first, from `git worktree list`; cached until worktrees come

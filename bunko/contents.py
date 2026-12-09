@@ -335,6 +335,7 @@ class ContentSearch:
         finally:
             process.kill()
             process.wait()
+            process.stdout.close()
         return partial
 
     def _python(self, query: str, files, deadline: float):

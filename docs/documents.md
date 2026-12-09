@@ -52,7 +52,7 @@ Settings live in scopes:
 |---|---|
 | `~/.config/bunko/doc.json` | You, everywhere |
 | `.bunko/doc.json` in a folder outside any repository | Everything under that folder |
-| `bunko.json` in a workspace's library folder | Its projects, its documents, and the folders it lists |
+| `bunko.json` in a workspace's library folder | Its settings, and which of its folders are sections |
 | `bunko.json` in a project's library folder | That project's documents and experiments |
 
 A document gets its settings from every scope that covers it, and **the
@@ -126,7 +126,7 @@ bunko doc kind add weekly --description "Weekly status for my manager" \
 |---|---|---|
 | **Library** | The one folder holding your Bunko documents: `~/Bunko` (or `~/BunkoDocs` when `~/Bunko` is a git repository), never inside a repository | `~/Bunko` |
 | **Project** | Usually a git repository. Its documents, notes, and experiments live in its folder in the library. The repository itself is never written to. | `~/code/app` → `~/Bunko/projects/app/` |
-| **Workspace** | A name and a list: projects (each in one workspace at most) and other folders that belong together. Its own documents, about several projects, live in the library. | `resideo` → `~/Bunko/workspaces/resideo/` |
+| **Workspace** | Projects (each in one workspace at most) and folders that belong together. Its folders, and its own documents, live in its `folders/` in the library; a folder elsewhere is linked there. | `resideo` → `~/Bunko/workspaces/resideo/folders/` |
 | **Experiment** | A dated folder in an experiments folder, with its own code, runs, and documents | `~/Bunko/projects/app/experiments/20261206_gate-tuning/` |
 
 ```
@@ -139,8 +139,12 @@ bunko doc kind add weekly --description "Weekly status for my manager" \
 │       └── experiments/            made with the first experiment
 └── workspaces/
     └── resideo/
-        ├── bunko.json              its folders, and settings for everything in it
-        └── docs/
+        ├── bunko.json              settings for everything in it, and which folders are sections
+        ├── styles/                 its own styles, if any
+        └── folders/                what the sidebar shows under the workspace
+            ├── docs/               its own documents
+            ├── data/               a folder of its own
+            └── experiments -> /mnt/data/experiments    a folder elsewhere, linked
 ```
 
 **Projects need no setup.** The first document written from inside a git
@@ -169,11 +173,23 @@ the same way.
 **Workspaces.** The first document for a project asks, once, whether it
 belongs to a workspace: an existing one, a new one (and what else belongs in
 it), or none. A project moves to another workspace by being added to it.
-Workspace settings apply to its projects, and to every folder it lists.
+Workspace settings apply to its projects, and to every folder it has.
+
+A workspace's folders are what its `folders/` directory holds: folders of its
+own, moved or made there, and links to folders elsewhere (`bunko doc
+workspace add` makes the link; removing it removes only the link). Its own
+documents go there too, in `folders/docs/`. In the sidebar they're under the
+workspace's Folders. Any of them can be made a **section** of the workspace
+instead: shown right under the workspace with an icon of its own, like
+Experiments. Make one from the folder's ⋯ menu in the sidebar, or with
+`bunko doc workspace section`; it's saved in the workspace's `bunko.json`
+(`"sections": {"experiments": "flask"}`). Bunko's own files (`bunko.json`,
+`styles/`) stay out of sight.
 
 ```bash
 bunko doc where                                     # this folder's project, workspace, and experiments
-bunko doc workspace add resideo ~/code/app ~/data   # a project and a folder (starts the workspace)
+bunko doc workspace add resideo ~/code/app ~/data   # a project, and a folder linked into folders/ (starts the workspace)
+bunko doc workspace section resideo experiments --icon flask   # a folder shown as a section (--off: back among Folders)
 bunko doc workspace list
 bunko doc project ~/notes/thesis --alone            # a folder without git, in no workspace
 bunko doc new proposal "Shared tracker" --workspace resideo
@@ -212,7 +228,8 @@ layout asks it to:
 experiment with `--experiment`: an existing folder whose name ends with the
 name's slug is reused, so `gate tuning` finds `20261128_gate-tuning`, and
 otherwise a new one starts in the experiments folder. `--workspace NAME`
-writes a workspace's own document, and `--in FOLDER` any folder by path.
+writes a workspace's own document (in its `folders/`), and `--in FOLDER` any
+folder by path.
 
 Save a variation as your own layout, leaving the original untouched:
 
@@ -310,7 +327,8 @@ Every command prints JSON.
 | `bunko doc init --defaults \| --style S [--theme T] [--fonts F] [--library F] [--experiments F] [--experiment-layout L] [--layout L]` | First-time setup. The look is a choice: it refuses to run without `--defaults` or `--style`. |
 | `bunko doc where [FOLDER]` | The project (or that it's new), workspace, and experiments folder for work in a folder, and whether to ask about its workspace |
 | `bunko doc project [FOLDER] [--name N] [--workspace W \| --alone]` | Record a folder as a project (default: this git repository), with its folder in the library; put it in a workspace, or in none |
-| `bunko doc workspace list\|show\|new\|add\|remove [NAME] [PATH…]` | Workspaces: add or remove projects (repositories) and folders; adding a project to another workspace moves it |
+| `bunko doc workspace list\|show\|new\|add\|remove [NAME] [PATH…]` | Workspaces: add or remove projects (repositories) and folders (linked into its `folders/`); adding a project to another workspace moves it |
+| `bunko doc workspace section NAME FOLDER [--icon I] [--off]` | Show one of a workspace's folders as a section of its own, with an icon (`folder`, `flask`, `docs`, `database`, `chart`, `box`, `star`); `--off` puts it back among its Folders |
 | `bunko doc keep FILE --to FOLDER` | Copy a document (with its data folder) or a folder from the library into the project's repository; again, to refresh the copy |
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `library`, `experiments`, `experiment_layout`, `layout`, `theme`, `style`, `fonts`, `guidelines` |
 | `bunko doc kind list\|presets\|add\|edit\|remove` | Manage kinds |

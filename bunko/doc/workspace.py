@@ -75,7 +75,7 @@ def current(cwd: str | None = None):
             (settings.project, "project", settings.project if inside else settings.repo or "")
         )
     elif settings.workspace and settings.library and _inside(settings.start, settings.workspace):
-        found.append((settings.workspace, "workspace", settings.workspace))
+        found.append((workspace_home(settings.workspace), "workspace", settings.workspace))
     experiment = experiment_of(settings, settings.start)
     if experiment:
         found.append((experiment, "experiment", experiment))
@@ -107,14 +107,16 @@ def resolve(
             raise ConfigError(
                 f"No workspace named {workspace!r}. Start one with `bunko doc workspace new {workspace}`."
             )
-        return path, True, "workspace"
+        return workspace_home(path), True, "workspace"
     if folder is not None:
         path = os.path.abspath(os.path.expanduser(folder))
         if settings.library:
-            for kind, what in ((library.PROJECTS, "project"), (library.WORKSPACES, "workspace")):
-                inside = library.in_library(settings.library, path, kind)
-                if inside and inside == path:
-                    return path, True, what
+            inside = library.in_library(settings.library, path, library.PROJECTS)
+            if inside and inside == path:
+                return path, True, "project"
+            inside = library.in_library(settings.library, path, library.WORKSPACES)
+            if inside and path in (inside, workspace_home(inside)):
+                return workspace_home(inside), True, "workspace"
         return path, os.path.isdir(path), "experiment"
     if experiment is not None:
         if os.sep in experiment or os.path.isdir(os.path.expanduser(experiment)):
@@ -138,6 +140,11 @@ def resolve(
         path, _ = library.add_project(settings.library, repo)
         return path, False, "project"
     return None, False, None
+
+
+def workspace_home(folder: str) -> str:
+    """Where a workspace's documents go: its folders/ directory, which the sidebar shows under the workspace."""
+    return os.path.join(folder, library.FOLDERS)
 
 
 def match(settings: Settings, name: str) -> str | None:

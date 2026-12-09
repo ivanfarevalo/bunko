@@ -245,3 +245,136 @@ class LibraryInTheServer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkspaceFolders(unittest.TestCase):
+    """A workspace whose folders/ holds a folder of its own and a link to one elsewhere, which is a section; the
+    served folder links to the same place."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        base = pathlib.Path(os.path.realpath(cls.tmp.name))
+        (base / "results").mkdir()
+        (base / "results" / "run.csv").write_text("a,b\n")
+        (base / "served").mkdir()
+        (base / "served" / "results").symlink_to(base / "results")
+        lib = base / "Bunko"
+        team = lib / "workspaces" / "team"
+        write(team / "bunko.json", {"sections": {"results": "flask", "gone": "chart"}})
+        (team / "styles" / "house").mkdir(parents=True)
+        (team / "folders" / "reports").mkdir(parents=True)
+        (team / "folders" / "reports" / "week.html").write_text("<h1>Week</h1>")
+        (team / "folders" / "results").symlink_to(base / "results")
+        cls.team = team
+        cls.catalog = Catalog(str(lib))
+        cls.catalog.refresh()
+        roots = Workspaces([("served", str(base / "served"))], catalog=cls.catalog)
+        index = SearchIndex(roots)
+        cls.index = index
+        handler = bunko.make_handler(roots, index, server_name="t", local_only=True)
+        cls.server = bunko.Server(("127.0.0.1", 0), handler)
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        index.refresh()
+        while index.building or not index.built_at:
+            time.sleep(0.01)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def request(self, method, path, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        headers = {"Content-Type": "application/json", "X-Bunko-Request": "1"}
+        conn.request(method, path, body=json.dumps(body) if body else None, headers=headers)
+        response = conn.getresponse()
+        data = json.loads(response.read() or b"{}")
+        conn.close()
+        return response.status, data
+
+    def team_view(self):
+        _, data = self.request("GET", "/__bunko/api/library")
+        return data["workspaces"][0]
+
+    def test_folders_and_sections(self):
+        team = self.team_view()
+        self.assertEqual(
+            [(f["name"], f["path"], f["section"]) for f in team["folders"]],
+            [
+                ("reports", "_workspaces/team/folders/reports", None),
+                ("results", "_workspaces/team/folders/results", "flask"),
+            ],
+        )
+        self.assertFalse(team["has_documents"])  # only settings and folders/ in its own folder
+        _, listing = self.request("GET", "/__bunko/api/list?path=_workspaces/team/documents")
+        self.assertEqual(listing["entries"], [])
+        _, listing = self.request("GET", "/__bunko/api/list?path=_workspaces/team/folders/reports")
+        self.assertEqual([e["name"] for e in listing["entries"]], ["week.html"])
+
+    def test_a_folder_reached_through_a_served_link_is_searched_once(self):
+        _, found = self.request("GET", "/__bunko/api/search?q=run.csv")
+        self.assertEqual(found["results"], ["served/results/run.csv"])
+        _, found = self.request("GET", "/__bunko/api/search?q=week")
+        self.assertEqual(
+            found["results"],
+            ["_workspaces/team/folders/reports/week.html"],
+        )
+
+    def test_the_page_makes_a_folder_a_section_and_back(self):
+        record = self.team / "bunko.json"
+        before = record.read_text()
+        try:
+            status, data = self.request(
+                "POST",
+                "/__bunko/api/library",
+                {"op": "section", "workspace": "team", "folder": "reports", "icon": "docs"},
+            )
+            self.assertEqual(status, 200)
+            sections = {f["name"]: f["section"] for f in data["workspaces"][0]["folders"]}
+            self.assertEqual(sections, {"reports": "docs", "results": "flask"})
+            self.request(
+                "POST",
+                "/__bunko/api/library",
+                {"op": "section", "workspace": "team", "folder": "results", "icon": None},
+            )
+            self.assertEqual(
+                json.loads(record.read_text())["sections"], {"gone": "chart", "reports": "docs"}
+            )
+            for bad in (
+                {"op": "section", "workspace": "team", "folder": "nothing", "icon": "docs"},
+                {"op": "section", "workspace": "team", "folder": "reports", "icon": "rocket"},
+                {"op": "section", "workspace": "nobody", "folder": "reports", "icon": "docs"},
+                {"op": "delete", "workspace": "team", "folder": "reports"},
+            ):
+                status, _ = self.request("POST", "/__bunko/api/library", bad)
+                self.assertEqual(status, 400, bad)
+        finally:
+            record.write_text(before)
+            self.catalog.refresh()
+
+    def test_only_a_manager_changes_sections(self):
+        handler = bunko.make_handler(self.catalog_roots(), self.index)
+        server = bunko.Server(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+            body = {"op": "section", "workspace": "team", "folder": "reports", "icon": "docs"}
+            conn.request(
+                "POST",
+                "/__bunko/api/library",
+                body=json.dumps(body),
+                headers={"Content-Type": "application/json", "X-Bunko-Request": "1"},
+            )
+            self.assertEqual(conn.getresponse().status, 403)
+            conn.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def catalog_roots(self):
+        return Workspaces(
+            [("served", str(pathlib.Path(self.team).parents[3] / "served"))], catalog=self.catalog
+        )

@@ -381,6 +381,7 @@ kbd {
   color: var(--faint);
 }
 .place-row .row-tools,
+#library .row .row-tools,
 #tree .row .row-tools {
   display: none;
   flex: none;
@@ -388,11 +389,13 @@ kbd {
   margin-left: auto;
 }
 .place-row:hover .row-tools,
+#library .row:hover .row-tools,
 #tree .row:hover .row-tools,
 #tree .row .row-tools:has(.confirm) {
   display: inline-flex;
 }
 .place-row .row-x,
+#library .row .row-x,
 #tree .row .row-x {
   display: inline-flex;
   align-items: center;
@@ -405,6 +408,7 @@ kbd {
   line-height: 1;
 }
 .place-row .row-x:hover,
+#library .row .row-x:hover,
 #tree .row .row-x:hover {
   background: var(--active);
   color: var(--text);
@@ -483,6 +487,52 @@ kbd {
 }
 .chip button:hover {
   color: var(--text);
+}
+.popover.foldermenu {
+  left: auto;
+  bottom: auto;
+  width: 292px;
+}
+.foldermenu .menu-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.foldermenu .icon-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px 0 2px;
+}
+.foldermenu .icon-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.foldermenu .icon-choice:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.foldermenu .icon-choice.sel {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.foldermenu .icon-choice svg.i {
+  width: 17px;
+  height: 17px;
+}
+.foldermenu .menu-action {
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.foldermenu .menu-action:hover {
+  background: var(--hover);
 }
 .popover.tagmenu {
   left: auto;

@@ -6,7 +6,7 @@ import { $, h, notice } from "./dom.js";
 import { formatSize } from "./format.js";
 import { icon } from "./icons.js";
 import { kindOf } from "./kinds.js";
-import { LIBRARY_POLL_MS, loadLibrary } from "./library.js";
+import { closeFolderMenu, LIBRARY_POLL_MS, loadLibrary } from "./library.js";
 import { AUTO_RELOAD_MAX } from "./limits.js";
 import { baseName, encodePath, homePath, isLibrary, setHome } from "./paths.js";
 import { changePlaces, closeStarMenu, closeTagMenu, loadPlaces, toggleSection } from "./places.js";
@@ -309,10 +309,11 @@ document.addEventListener("keydown", (event) => {
   } else if (mod && event.key === "\\") {
     event.preventDefault();
     toggleSidebar();
-  } else if (event.key === "Escape" && ($("#settings") || $("#tagmenu") || $("#starmenu"))) {
+  } else if (event.key === "Escape" && ($("#settings") || $("#tagmenu") || $("#starmenu") || $("#foldermenu"))) {
     closeSettings();
     closeTagMenu();
     closeStarMenu();
+    closeFolderMenu();
   } else if (!mod && state.step && !event.target.closest("input, textarea, select")) {
     if (event.key === "ArrowLeft") state.step(-1);
     if (event.key === "ArrowRight") state.step(1);

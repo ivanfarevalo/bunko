@@ -1,12 +1,14 @@
 """The library: one folder, outside every git repository, holding a person's Bunko documents.
 
-    <library>/projects/<name>/    a project's documents, notes, and experiments, and its bunko.json
-    <library>/workspaces/<name>/  a workspace's own documents, and its bunko.json
+    <library>/projects/<name>/              a project's documents, notes, and experiments, and its bunko.json
+    <library>/workspaces/<name>/            a workspace's bunko.json and settings (such as styles/)
+    <library>/workspaces/<name>/folders/    the workspace's folders: its own, and links to folders elsewhere
 
 A project is usually a git repository; its bunko.json records which one ("repo", the main checkout, and "origin",
 its remote), so every checkout and worktree of it finds the same folder, and nothing is written into the repository.
-A workspace is a name and a list: the projects whose bunko.json names it (a project is in one workspace at most), and
-other folders, in its own bunko.json.
+A workspace holds the projects whose bunko.json names it (a project is in one workspace at most) and the folders in
+its folders/ directory. Its bunko.json may make some of those folders sections of their own ("sections": name to
+icon), and may still list folders elsewhere ("folders", from before folders/ existed).
 """
 
 from __future__ import annotations
@@ -19,6 +21,9 @@ import subprocess
 FILE = "bunko.json"
 PROJECTS = "projects"
 WORKSPACES = "workspaces"
+FOLDERS = "folders"  # inside a workspace's folder
+SETTINGS = (FILE, FOLDERS, "styles")  # what a workspace's folder holds besides documents
+SECTION_ICONS = ("folder", "flask", "docs", "database", "chart", "box", "star")
 DEFAULT = "~/Bunko"
 FALLBACK = (
     "~/BunkoDocs"  # when ~/Bunko is taken: a git repository (on a Mac, ~/bunko is the same folder)
@@ -141,6 +146,82 @@ def project_for(library: str, path: str) -> str | None:
     return best[0] if best else None
 
 
+def workspace_folders(folder: str, record: dict) -> list:
+    """(name, path) for each folder a workspace has: what its folders/ directory holds, links included, then any
+    its record lists. Paths are as given (a link stays a link), and may not exist."""
+    own = os.path.join(folder, FOLDERS)
+    try:
+        names = sorted(os.listdir(own), key=str.lower)
+    except OSError:
+        names = []
+    out = [
+        (name, os.path.join(own, name))
+        for name in names
+        if not name.startswith(".") and os.path.isdir(os.path.join(own, name))
+    ]
+    listed = record.get("folders") or []
+    for given in listed if isinstance(listed, list) else []:
+        if isinstance(given, str) and given:
+            out.append((os.path.basename(os.path.normpath(given)), given))
+    return out
+
+
+def link_folder(folder: str, path: str) -> str:
+    """Link a folder elsewhere into a workspace's folders/ directory, under its own name (numbered if taken);
+    the link's path. A folder already linked there keeps its link."""
+    own = os.path.join(folder, FOLDERS)
+    os.makedirs(own, exist_ok=True)
+    real = os.path.realpath(path)
+    for _name, given in workspace_folders(folder, {}):
+        if os.path.islink(given) and os.path.realpath(given) == real:
+            return given
+    base = os.path.basename(os.path.normpath(path)) or "folder"
+    name, number = base, 2
+    while os.path.lexists(os.path.join(own, name)):
+        name, number = f"{base}-{number}", number + 1
+    link = os.path.join(own, name)
+    os.symlink(path, link)
+    return link
+
+
+def unlink_folder(folder: str, path: str) -> str | None:
+    """Remove the link in a workspace's folders/ directory that leads to path (or is it); the link removed, if
+    any. Only links: a real folder there is never deleted."""
+    real = os.path.realpath(path)
+    for _name, given in workspace_folders(folder, {}):
+        if os.path.islink(given) and (
+            os.path.realpath(given) == real or os.path.abspath(path) == given
+        ):
+            os.unlink(given)
+            return given
+    return None
+
+
+def set_section(folder: str, name: str, icon: str | None) -> None:
+    """Make one of a workspace's folders a section of its own, drawn with icon, or (icon None) put it back among
+    its folders."""
+    if icon is not None and icon not in SECTION_ICONS:
+        raise LibraryError(f"No icon {icon!r}. Icons: {', '.join(SECTION_ICONS)}")
+    path = os.path.join(folder, FILE)
+    record = read(path)
+    names = [label for label, _ in workspace_folders(folder, record)]
+    if name not in names:
+        raise LibraryError(
+            f"No folder {name!r} in this workspace. Its folders: {', '.join(names) or 'none'}"
+        )
+    sections = record.get("sections")
+    sections = dict(sections) if isinstance(sections, dict) else {}
+    if icon:
+        sections[name] = icon
+    else:
+        sections.pop(name, None)
+    if sections:
+        record["sections"] = sections
+    else:
+        record.pop("sections", None)
+    write(path, record)
+
+
 def workspace_for(library: str, path: str, project: str | None) -> str | None:
     """The workspace that covers a path: the one it's inside in the library, its project's, or one listing a
     folder that holds it."""
@@ -155,7 +236,7 @@ def workspace_for(library: str, path: str, project: str | None) -> str | None:
         return None
     real = os.path.realpath(path)
     for _name, folder, record in workspaces(library):
-        for listed in record.get("folders", []):
+        for _label, listed in workspace_folders(folder, record):
             if _inside(path, listed) or _inside(real, os.path.realpath(listed)):
                 return folder
     return None

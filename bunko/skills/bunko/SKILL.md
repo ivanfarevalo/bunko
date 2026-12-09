@@ -140,9 +140,10 @@ Words, used the same way with the user:
   experiments live in its folder in the library (`projects/<name>/`), the
   same folder from every checkout and worktree of it. Bunko never writes into
   the repository unless the user asks to keep a document there;
-- a **workspace** is a name and a list: projects (one workspace each, at most)
-  and other folders that belong together. Its own documents, about several of
-  its projects, live in `workspaces/<name>/`;
+- a **workspace** is projects (one workspace each, at most) and folders that
+  belong together. Its folders live in `workspaces/<name>/folders/`: its own,
+  and links to folders elsewhere. Its own documents, about several of its
+  projects, go there too (`folders/docs/`);
 - an **experiment** is a dated folder in an experiments folder, with its own
   code, runs, and documents.
 

@@ -1426,10 +1426,12 @@ with sync_playwright() as p:
         json.dumps({"repo": str(app), "workspace": "team"})
     )
     (library / "projects" / "app" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
-    (library / "workspaces" / "team").mkdir(parents=True)
-    (library / "workspaces" / "team" / "bunko.json").write_text(
-        json.dumps({"folders": [str(demo / "docs")]})
-    )
+    team = library / "workspaces" / "team"
+    (team / "folders" / "reports").mkdir(parents=True)
+    (team / "folders" / "reports" / "week.html").write_text("<h1>Week</h1>")
+    (team / "folders" / "docs").symlink_to(demo / "docs")
+    (team / "styles").mkdir()
+    (team / "bunko.json").write_text(json.dumps({"sections": {"reports": "flask"}}))
     proc, url = start_server("--temp", env=lib_env)
     lib_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     tab = lib_ctx.new_page()
@@ -1467,6 +1469,42 @@ with sync_playwright() as p:
     check(
         "a section's arrow is on the right, a grouping's on the left",
         left("[data-section=workspaces]") > 200 and workspace_x < 60,
+    )
+    reports = "#library a.row[data-path='_workspaces/team/folders/reports']"
+    docs = "#library a.row[data-path='_workspaces/team/folders/docs']"
+    folders_group = "#library .row.group[data-group='ws:team:folders']"
+    check(
+        "a workspace's section sits right under it, with its icon; its settings stay out of sight",
+        tab.locator(reports).count() == 1
+        and left(reports, ".chev") == projects_x
+        and tab.locator("#library a.row[data-path='_workspaces/team/documents']").count() == 0
+        and tab.locator(folders_group).inner_text().split() == ["Folders", "1"],
+    )
+    tab.locator(folders_group).click()
+    tab.locator(docs).hover()
+    tab.locator(docs + " .row-x").click()
+    tab.wait_for_selector("#foldermenu")
+    snap(tab, "41-folder-menu")
+    check(
+        "a folder's menu offers to make it a section",
+        "Make a workspace section" in tab.locator("#foldermenu").inner_text(),
+    )
+    tab.locator("#foldermenu [data-icon=chart]").click()
+    tab.wait_for_selector(folders_group, state="detached")
+    check(
+        "the folder becomes a section of the workspace",
+        tab.locator(docs).count() == 1
+        and tab.locator("#foldermenu").count() == 0
+        and json.loads((team / "bunko.json").read_text())["sections"]
+        == {"reports": "flask", "docs": "chart"},
+    )
+    tab.locator(docs).hover()
+    tab.locator(docs + " .row-x").click()
+    tab.locator("#foldermenu .menu-action").click()
+    tab.wait_for_selector(folders_group)
+    check(
+        "and goes back among the folders",
+        json.loads((team / "bunko.json").read_text())["sections"] == {"reports": "flask"},
     )
     tab.locator("#library .row.group[data-group='ws:team:projects']").click()
     tab.locator("#library .row.group[data-group='ws:team:p:app']").click()

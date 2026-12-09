@@ -27,6 +27,16 @@ The name-search index moves out of memory, onto disk.
 - **The sidebar lists every workspace** under a Workspaces section, in place
   of one workspace at a time with a picker, and every section and grouping
   indents what's inside it, Files included.
+- **A workspace's folders live in one place:** `workspaces/<name>/folders/`
+  in the library, holding folders of its own and links to folders elsewhere.
+  `bunko doc workspace add` links a folder there (it used to list it in
+  `bunko.json`; listed folders still show), and a workspace's own documents
+  go there too. Its `bunko.json` and `styles/` no longer show in the sidebar.
+- **Workspace sections:** any of a workspace's folders can be shown right
+  under the workspace with an icon of its own, from the folder's ⋯ menu or
+  `bunko doc workspace section`.
+- Name search no longer indexes a folder twice when a served folder links to
+  a library folder at its top.
 - **The sidebar reads like a menu:** section headings are small uppercase
   labels with their arrow on the right, and groupings (a workspace, Projects,
   a project, Worktrees, Folders) are full-size items with their own icons.

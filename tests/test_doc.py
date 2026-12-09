@@ -469,7 +469,11 @@ class ProjectsAndExperiments(Case):
         made, _, _ = self.run_doc("workspace", "add", "Resideo", str(self.repo), str(data))
         self.assertEqual(made["workspace"], "resideo")
         self.assertEqual([p["name"] for p in made["projects"]], ["app"])
-        self.assertEqual(made["folders"], [str(data)])
+        link = self.library / "workspaces" / "resideo" / "folders" / "data"
+        self.assertEqual(
+            made["folders"], [{"name": "data", "path": str(link), "real": str(data)}]
+        )  # linked into the workspace's folders/
+        self.assertEqual(os.readlink(link), str(data))
         os.chdir(self.repo)
         place, _, _ = self.run_doc("where", ".")
         self.assertEqual((place["workspace"], place["ask_workspace"]), ("resideo", False))
@@ -483,7 +487,9 @@ class ProjectsAndExperiments(Case):
         across, _, _ = self.run_doc("new", "proposal", "Shared tracker", "--workspace", "resideo")
         self.assertEqual(
             across["document"],
-            str(self.library / "workspaces" / "resideo" / "docs" / "shared-tracker.html"),
+            str(
+                self.library / "workspaces" / "resideo" / "folders" / "docs" / "shared-tracker.html"
+            ),
         )
         os.chdir(data)  # a folder the workspace lists gets its settings too
         self.assertEqual(
@@ -504,9 +510,34 @@ class ProjectsAndExperiments(Case):
         _, _, err = self.run_doc("workspace", "add", "resideo", home, ok=False)
         self.assertIn("Ask the user", err)  # the home folder needs a yes
         added, _, _ = self.run_doc("workspace", "add", "resideo", home, "--allow-home")
-        self.assertIn(home, added["folders"])
+        self.assertIn(home, [folder["real"] for folder in added["folders"]])
         _, _, err = self.run_doc("workspace", "add", "resideo", "/", "--allow-home", ok=False)
         self.assertIn("won't show it", err)
+
+    def test_workspace_folders_link_and_become_sections(self):
+        data = self.dir / "drive" / "data"
+        data.mkdir(parents=True)
+        self.run_doc("workspace", "new", "team")
+        self.run_doc("workspace", "add", "team", str(data))
+        again, _, _ = self.run_doc("workspace", "add", "team", str(data))
+        self.assertEqual(len(again["folders"]), 1)  # linked once
+        own = self.library / "workspaces" / "team" / "folders" / "reports"
+        own.mkdir()  # a folder of its own, not a link
+        shown, _, _ = self.run_doc("workspace", "section", "team", "data", "--icon", "flask")
+        self.assertEqual(
+            [(f["name"], f.get("section")) for f in shown["folders"]],
+            [("data", "flask"), ("reports", None)],
+        )
+        _, _, err = self.run_doc("workspace", "section", "team", "nothing", ok=False)
+        self.assertIn("Its folders: data, reports", err)
+        shown, _, _ = self.run_doc("workspace", "section", "team", "data", "--off")
+        self.assertNotIn("sections", json.loads((own.parent.parent / "bunko.json").read_text()))
+        self.run_doc("workspace", "remove", "team", str(data))
+        self.assertFalse(os.path.lexists(own.parent / "data"))
+        self.assertTrue(data.is_dir())  # the folder itself stays
+        _, _, err = self.run_doc("workspace", "remove", "team", str(own), ok=False)
+        self.assertIn("only removed by the user", err)
+        self.assertTrue(own.is_dir())
 
     def test_experiments_are_asked_for_once_and_made_when_first_needed(self):
         self.commit()
