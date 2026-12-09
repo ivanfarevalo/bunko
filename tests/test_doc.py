@@ -466,17 +466,17 @@ class ProjectsAndExperiments(Case):
         self.commit()
         data = self.dir / "drive" / "data"
         data.mkdir(parents=True)
-        made, _, _ = self.run_doc("workspace", "add", "Resideo", str(self.repo), str(data))
-        self.assertEqual(made["workspace"], "resideo")
+        made, _, _ = self.run_doc("workspace", "add", "Acme", str(self.repo), str(data))
+        self.assertEqual(made["workspace"], "acme")
         self.assertEqual([p["name"] for p in made["projects"]], ["app"])
-        link = self.library / "workspaces" / "resideo" / "folders" / "data"
+        link = self.library / "workspaces" / "acme" / "folders" / "data"
         self.assertEqual(
             made["folders"], [{"name": "data", "path": str(link), "real": str(data)}]
         )  # linked into the workspace's folders/
         self.assertEqual(os.readlink(link), str(data))
         os.chdir(self.repo)
         place, _, _ = self.run_doc("where", ".")
-        self.assertEqual((place["workspace"], place["ask_workspace"]), ("resideo", False))
+        self.assertEqual((place["workspace"], place["ask_workspace"]), ("acme", False))
         self.run_doc(
             "config", "set", "guidelines", "Lead with the decision.", "--scope", "workspace"
         )
@@ -484,20 +484,18 @@ class ProjectsAndExperiments(Case):
         self.assertEqual(
             doc["guidelines"][0], "Lead with the decision."
         )  # the workspace's settings apply
-        across, _, _ = self.run_doc("new", "proposal", "Shared tracker", "--workspace", "resideo")
+        across, _, _ = self.run_doc("new", "proposal", "Shared tracker", "--workspace", "acme")
         self.assertEqual(
             across["document"],
-            str(
-                self.library / "workspaces" / "resideo" / "folders" / "docs" / "shared-tracker.html"
-            ),
+            str(self.library / "workspaces" / "acme" / "folders" / "docs" / "shared-tracker.html"),
         )
         os.chdir(data)  # a folder the workspace lists gets its settings too
         self.assertEqual(
             self.run_doc("config", "show")[0]["workspace"],
-            str(self.library / "workspaces" / "resideo"),
+            str(self.library / "workspaces" / "acme"),
         )
         moved, _, _ = self.run_doc("workspace", "add", "other", str(self.repo))
-        self.assertEqual(moved["changed"][0]["moved_from"], "resideo")  # one workspace per project
+        self.assertEqual(moved["changed"][0]["moved_from"], "acme")  # one workspace per project
         self.run_doc("workspace", "remove", "other", str(self.repo))
         os.chdir(self.repo)
         place, _, _ = self.run_doc("where", ".")
@@ -505,13 +503,13 @@ class ProjectsAndExperiments(Case):
             (place["workspace"], place["ask_workspace"]), (None, False)
         )  # stands alone, asked
         listed, _, _ = self.run_doc("workspace", "list")
-        self.assertEqual(sorted(w["workspace"] for w in listed["workspaces"]), ["other", "resideo"])
+        self.assertEqual(sorted(w["workspace"] for w in listed["workspaces"]), ["acme", "other"])
         home = str(self.dir / "home")
-        _, _, err = self.run_doc("workspace", "add", "resideo", home, ok=False)
+        _, _, err = self.run_doc("workspace", "add", "acme", home, ok=False)
         self.assertIn("Ask the user", err)  # the home folder needs a yes
-        added, _, _ = self.run_doc("workspace", "add", "resideo", home, "--allow-home")
+        added, _, _ = self.run_doc("workspace", "add", "acme", home, "--allow-home")
         self.assertIn(home, [folder["real"] for folder in added["folders"]])
-        _, _, err = self.run_doc("workspace", "add", "resideo", "/", "--allow-home", ok=False)
+        _, _, err = self.run_doc("workspace", "add", "acme", "/", "--allow-home", ok=False)
         self.assertIn("won't show it", err)
 
     def test_workspace_folders_link_and_become_sections(self):

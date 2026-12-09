@@ -126,7 +126,7 @@ bunko doc kind add weekly --description "Weekly status for my manager" \
 |---|---|---|
 | **Library** | The one folder holding your Bunko documents: `~/Bunko` (or `~/BunkoDocs` when `~/Bunko` is a git repository), never inside a repository | `~/Bunko` |
 | **Project** | Usually a git repository. Its documents, notes, and experiments live in its folder in the library. The repository itself is never written to. | `~/code/app` → `~/Bunko/projects/app/` |
-| **Workspace** | Projects (each in one workspace at most) and folders that belong together. Its folders, and its own documents, live in its `folders/` in the library; a folder elsewhere is linked there. | `resideo` → `~/Bunko/workspaces/resideo/folders/` |
+| **Workspace** | Projects (each in one workspace at most) and folders that belong together. Its folders, and its own documents, live in its `folders/` in the library; a folder elsewhere is linked there. | `acme` → `~/Bunko/workspaces/acme/folders/` |
 | **Experiment** | A dated folder in an experiments folder, with its own code, runs, and documents | `~/Bunko/projects/app/experiments/20261206_gate-tuning/` |
 
 ```
@@ -138,7 +138,7 @@ bunko doc kind add weekly --description "Weekly status for my manager" \
 │       ├── notes/                  write-ups, plans, working notes
 │       └── experiments/            made with the first experiment
 └── workspaces/
-    └── resideo/
+    └── acme/
         ├── bunko.json              settings for everything in it, and which folders are sections
         ├── styles/                 its own styles, if any
         └── folders/                what the sidebar shows under the workspace
@@ -188,11 +188,11 @@ Experiments. Make one from the folder's ⋯ menu in the sidebar, or with
 
 ```bash
 bunko doc where                                     # this folder's project, workspace, and experiments
-bunko doc workspace add resideo ~/code/app ~/data   # a project, and a folder linked into folders/ (starts the workspace)
-bunko doc workspace section resideo experiments --icon flask   # a folder shown as a section (--off: back among Folders)
+bunko doc workspace add acme ~/code/app ~/data      # a project, and a folder linked into folders/ (starts the workspace)
+bunko doc workspace section acme experiments --icon flask   # a folder shown as a section (--off: back among Folders)
 bunko doc workspace list
 bunko doc project ~/notes/thesis --alone            # a folder without git, in no workspace
-bunko doc new proposal "Shared tracker" --workspace resideo
+bunko doc new proposal "Shared tracker" --workspace acme
 bunko doc keep ~/Bunko/projects/app/docs/design.html --to docs/
 ```
 

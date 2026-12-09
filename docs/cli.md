@@ -16,8 +16,8 @@ with `-p` and `-d`. A number that isn't also an existing folder is taken as the
 port.
 
 Each folder is served as a **workspace**, under a short name made from its own
-(`~/Resideo` is `resideo`), and every URL starts with that name:
-`/#/resideo/experiments/…`. With one folder, the app looks as it always has;
+(`~/Acme` is `acme`), and every URL starts with that name:
+`/#/acme/experiments/…`. With one folder, the app looks as it always has;
 with several, the sidebar and breadcrumbs start above them. Links from before
 workspaces still work: a path without a workspace name opens in the first
 folder.
