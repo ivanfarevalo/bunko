@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`bunko skill install --claude-dir DIR`** also installs /bunko into another
+  Claude Code config folder, such as a second account's `CLAUDE_CONFIG_DIR`.
+  The folder is remembered, so later installs update it too;
+  `--forget-claude-dir DIR` drops it.
+
 ## 0.9.1
 
 Search that fits in a few megabytes, content search by kind of file, and a
