@@ -1077,7 +1077,11 @@ class Skill(Case):
         super().setUp()
         patcher = mock.patch.dict(
             os.environ,
-            {"CLAUDE_CONFIG_DIR": str(self.dir / "claude"), "CODEX_HOME": str(self.dir / "codex")},
+            {
+                "CLAUDE_CONFIG_DIR": str(self.dir / "claude"),
+                "CODEX_HOME": str(self.dir / "codex"),
+                "XDG_CONFIG_HOME": str(self.dir / "config"),
+            },
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -1103,6 +1107,27 @@ class Skill(Case):
         self.assertTrue(skills.installed())
         for words in ("A file server.", "/bunko explain this repo to me", "document kind", "scope"):
             self.assertIn(words, text)
+
+    def test_a_second_claude_folder_is_installed_into_and_remembered(self):
+        other = self.dir / "claude-work"
+        other.mkdir()
+        with redirect_stdout(io.StringIO()):
+            skills.main(["install", "--claude-dir", str(other)])
+        skill = other / "skills" / "bunko" / "SKILL.md"
+        self.assertTrue(skill.is_file())
+        skill.unlink()
+        done = skills.install()  # a later install, without the option
+        self.assertEqual(
+            [(item["agent"], item["status"]) for item in done],
+            [("claude", "unchanged"), ("claude", "installed"), ("codex", "unchanged")],
+        )
+        with redirect_stdout(io.StringIO()):
+            skills.main(["install", "--forget-claude-dir", str(other)])
+        self.assertEqual(skills.remembered(), [])
+        self.assertTrue(skill.is_file())  # forgetting leaves its copy
+        with self.assertRaises(SystemExit) as stop, redirect_stdout(io.StringIO()):
+            skills.main(["install", "--claude-dir", str(self.dir / "nowhere")])
+        self.assertIn("CLAUDE_CONFIG_DIR", str(stop.exception))
 
     def test_install_retires_the_old_report_skill_but_not_someone_elses(self):
         ours = self.dir / "claude" / "skills" / "report" / "SKILL.md"

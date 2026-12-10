@@ -19,6 +19,7 @@ Install the skill once:
 
 ```bash
 bunko skill install          # Claude Code (~/.claude/skills) and Codex (~/.codex/prompts)
+bunko skill install --claude-dir ~/.claude-work   # also a second Claude Code account's config folder, remembered
 ```
 
 Then, in an agent session, type `/bunko`, or ask for a write-up, status
