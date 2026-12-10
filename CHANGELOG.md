@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.2
 
 - **`bunko skill install --claude-dir DIR`** also installs /bunko into another
   Claude Code config folder, such as a second account's `CLAUDE_CONFIG_DIR`.
