@@ -343,7 +343,8 @@ class Settings:
 
     def folder_setting(self, key: str) -> str | None:
         """A setting that names a folder, absolute; a relative one is relative to the folder of the scope that set
-        it (a library project or workspace, or the folder above a .bunko), or to home for the user's own."""
+        it (a library project's or workspace's folders/, or its own folder when it has none; the folder above a
+        .bunko), or to home for the user's own."""
         value = self.data.get(key)
         if not value:
             return None
@@ -353,6 +354,8 @@ class Settings:
         source = self.sources.get(key, "")
         if os.path.basename(source) == library.FILE:
             base = os.path.dirname(source)
+            if os.path.isdir(os.path.join(base, library.FOLDERS)):
+                base = os.path.join(base, library.FOLDERS)
         elif os.path.basename(os.path.dirname(source)) == PROJECT_DIR:
             base = os.path.dirname(os.path.dirname(source))
         else:

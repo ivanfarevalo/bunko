@@ -72,10 +72,14 @@ def current(cwd: str | None = None):
     if settings.project:
         inside = _inside(os.path.abspath(settings.start), settings.project)
         found.append(
-            (settings.project, "project", settings.project if inside else settings.repo or "")
+            (
+                library.home(settings.project),
+                "project",
+                settings.project if inside else settings.repo or "",
+            )
         )
     elif settings.workspace and settings.library and _inside(settings.start, settings.workspace):
-        found.append((workspace_home(settings.workspace), "workspace", settings.workspace))
+        found.append((library.home(settings.workspace), "workspace", settings.workspace))
     experiment = experiment_of(settings, settings.start)
     if experiment:
         found.append((experiment, "experiment", experiment))
@@ -107,16 +111,14 @@ def resolve(
             raise ConfigError(
                 f"No workspace named {workspace!r}. Start one with `bunko doc workspace new {workspace}`."
             )
-        return workspace_home(path), True, "workspace"
+        return library.home(path), True, "workspace"
     if folder is not None:
         path = os.path.abspath(os.path.expanduser(folder))
         if settings.library:
-            inside = library.in_library(settings.library, path, library.PROJECTS)
-            if inside and inside == path:
-                return path, True, "project"
-            inside = library.in_library(settings.library, path, library.WORKSPACES)
-            if inside and path in (inside, workspace_home(inside)):
-                return workspace_home(inside), True, "workspace"
+            for kind, what in ((library.PROJECTS, "project"), (library.WORKSPACES, "workspace")):
+                inside = library.in_library(settings.library, path, kind)
+                if inside and path in (inside, library.home(inside)):
+                    return library.home(inside), True, what
         return path, os.path.isdir(path), "experiment"
     if experiment is not None:
         if os.sep in experiment or os.path.isdir(os.path.expanduser(experiment)):
@@ -138,13 +140,8 @@ def resolve(
     repo = git_root(cwd or os.getcwd())
     if record and repo and settings.library:
         path, _ = library.add_project(settings.library, repo)
-        return path, False, "project"
+        return library.home(path), False, "project"
     return None, False, None
-
-
-def workspace_home(folder: str) -> str:
-    """Where a workspace's documents go: its folders/ directory, which the sidebar shows under the workspace."""
-    return os.path.join(folder, library.FOLDERS)
 
 
 def match(settings: Settings, name: str) -> str | None:
@@ -222,7 +219,7 @@ def where(folder: str) -> dict:
         "experiments": settings.experiments,
         "suggested_experiments": None
         if settings.experiments or not own
-        else os.path.join(own, "experiments"),
+        else os.path.join(library.home(own), "experiments"),
         "personal_settings": bool(settings.user),
         "scopes": [path for path, _ in settings.scopes],
     }
@@ -297,7 +294,7 @@ def keep(path: str, to: str, cwd: str | None = None) -> dict:
     if text != before:
         with open(dest, "w", encoding="utf-8") as out:
             out.write(text)
-    files = data_path(at(settings.project, "project"), settings.project, source)
+    files = data_path(at(settings.project, "project"), library.home(settings.project), source)
     if os.path.isdir(files):  # its images and data, linked relatively from beside it
         beside = os.path.join(target, "data", stem(source))
         shutil.copytree(files, beside, dirs_exist_ok=True)
@@ -406,7 +403,9 @@ def new(
     definition = settings.kind(kind)
     created = [] if exists and what != "project" else create(settings, path)
     document = document_path(settings, path, kind, title)
-    record = library.read(os.path.join(path, library.FILE)) if what == "project" else {}
+    record = (
+        library.read(os.path.join(library.owner(path), library.FILE)) if what == "project" else {}
+    )
     result = {
         "in": what,
         "folder": path,

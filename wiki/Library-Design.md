@@ -203,6 +203,13 @@ Files                         the served folders ("Other folders")
   beside it stay out of sight, and a workspace's Documents row shows only
   for older files still at its top. Before 0.9.1 a workspace listed folders
   in its `bunko.json` (`"folders"`); those still show.
+- **Projects are shaped the same** (0.10): `projects/<name>/folders/`
+  holds docs/, notes/, experiments/ and linked folders, with `bunko.json`
+  and `styles/` above it out of sight, and sections work the same. A project
+  made before 0.10 keeps its documents at the top (shown as Documents) until
+  `bunko doc project --to-folders` moves them; links to the old addresses
+  (`_projects/<p>/documents/<folder>/…`) lead to the moved files. Relative
+  folder settings (`experiments`) count from `folders/` when there is one.
 - **Sections** (0.9.1): any of a workspace's folders can be shown right
   under the workspace, with an icon of its own, instead of under Folders,
   for what the workspace is mostly about (its experiments, say). Made from

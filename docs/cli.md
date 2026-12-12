@@ -43,14 +43,15 @@ as sections of the sidebar above Files:
 
 - **Workspaces**: each workspace, with its sections (folders shown right
   under it, each with its own icon), its Projects, and its other Folders;
-- **Projects**: every project, in a workspace or not. Each has its Documents
-  (its folder in the library) and its Worktrees: the repository's main
-  checkout first, then every other `git worktree`, as they come and go. A
-  project without git shows its own folder instead.
+- **Projects**: every project, in a workspace or not. Each has its sections,
+  its Folders (its `folders/` in the library: documents, notes, experiments,
+  linked folders), and its Worktrees: the repository's main checkout first,
+  then every other `git worktree`, as they come and go. A project without git
+  shows its own folder instead. A project made before 0.10 shows Documents.
 
 The sections are names, not folders, and look like headings; Documents, each
 worktree, and each folder are real files. They live at paths no served folder
-can have: `/#/_projects/<project>/documents/…`,
+can have: `/#/_projects/<project>/folders/<folder>/…`,
 `/#/_projects/<project>/worktrees/<worktree>/…`,
 `/#/_projects/<project>/folder/<folder>/…` (a project without git),
 and `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
@@ -58,8 +59,8 @@ and `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
 repository's main checkout, each file once: a library folder that a served
 folder already reaches (inside it, or through a link at its top) is searched
 there. On a server only this machine can reach, or for its owner, a
-workspace's folder has a ⋯ menu that makes it a section of the workspace, or
-puts it back. A project keeps its repository out with
+project's or workspace's folder has a ⋯ menu that makes it a section, or puts
+it back. A project keeps its repository out with
 `bunko doc project PATH --hide-worktrees`; a server keeps the whole library out
 with `--no-library`.
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased (0.10.0)
+
+Projects take the shape workspaces have.
+
+- **A project's documents, notes, and experiments live in its `folders/`**
+  (`~/Bunko/projects/<name>/folders/`), with its `bunko.json` and `styles/`
+  above it, out of sight. New projects start this way. In the sidebar a
+  project shows its sections, its Folders, and its Worktrees.
+- **Projects link folders and have sections,** as workspaces do:
+  `bunko doc project --link DIR` (`--unlink DIR`), and
+  `--section FOLDER --icon I` (`--off`), or the folder's ⋯ menu.
+- **Projects made before 0.10 keep working as they are,** shown as
+  Documents. `bunko doc project PROJECT --to-folders` moves one into the new
+  shape, and links to its old addresses still open the moved files.
+- `bunko doc project` also takes a project's folder in the library.
+- A relative folder setting (`experiments`) in a project's or workspace's
+  `bunko.json` is now relative to its `folders/` when it has one.
+
 ## 0.9.2
 
 - **`bunko skill install --claude-dir DIR`** also installs /bunko into another

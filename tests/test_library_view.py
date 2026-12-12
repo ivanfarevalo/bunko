@@ -247,6 +247,129 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ProjectFolders(unittest.TestCase):
+    """A project in today's shape (folders/, with a section), and one from before it, moved later."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        base = pathlib.Path(os.path.realpath(cls.tmp.name))
+        (base / "clips").mkdir()
+        (base / "clips" / "a.mp4").write_text("")
+        lib = base / "Bunko"
+        new = lib / "projects" / "new"
+        write(
+            new / "bunko.json",
+            {"repo": str(base / "nowhere"), "sections": {"experiments": "flask"}},
+        )
+        (new / "folders" / "docs").mkdir(parents=True)
+        (new / "folders" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
+        (new / "folders" / "experiments").mkdir()
+        (new / "folders" / "clips").symlink_to(base / "clips")
+        old = lib / "projects" / "old"
+        write(old / "bunko.json", {"repo": str(base / "nowhere")})
+        (old / "docs").mkdir(parents=True)
+        (old / "docs" / "notes.html").write_text("<h1>Notes</h1>")
+        cls.old = old
+        cls.catalog = Catalog(str(lib))
+        cls.catalog.refresh()
+        roots = Workspaces([("served", str(base / "clips"))], catalog=cls.catalog)
+        index = SearchIndex(roots, enabled=False)
+        handler = bunko.make_handler(roots, index, server_name="t", local_only=True)
+        cls.server = bunko.Server(("127.0.0.1", 0), handler)
+        cls.port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def request(self, method, path, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        headers = {"Content-Type": "application/json", "X-Bunko-Request": "1"}
+        conn.request(method, path, body=json.dumps(body) if body else None, headers=headers)
+        response = conn.getresponse()
+        raw = response.read()
+        location = response.getheader("Location")
+        conn.close()
+        try:
+            data = json.loads(raw or b"{}")
+        except ValueError:
+            data = {}
+        return response.status, data, location
+
+    def projects(self):
+        _, data, _ = self.request("GET", "/__bunko/api/library")
+        return {project["name"]: project for project in data["projects"]}
+
+    def test_projects_show_their_folders_and_sections(self):
+        found = self.projects()
+        new, old = found["new"], found["old"]
+        self.assertEqual(
+            [(f["name"], f["path"], f["section"]) for f in new["folders"]],
+            [
+                ("clips", "_projects/new/folders/clips", None),
+                ("docs", "_projects/new/folders/docs", None),
+                ("experiments", "_projects/new/folders/experiments", "flask"),
+            ],
+        )
+        self.assertFalse(new["has_documents"])
+        self.assertEqual((old["folders"], old["has_documents"]), ([], True))
+        status, _, _ = self.request("GET", "/_projects/new/folders/docs/plan.html")
+        self.assertEqual(status, 200)
+
+    def test_the_page_makes_a_project_folder_a_section(self):
+        status, data, _ = self.request(
+            "POST",
+            "/__bunko/api/library",
+            {"op": "section", "project": "new", "folder": "clips", "icon": "database"},
+        )
+        self.assertEqual(status, 200)
+        new = next(project for project in data["projects"] if project["name"] == "new")
+        self.assertEqual({f["name"]: f["section"] for f in new["folders"]}["clips"], "database")
+        self.request(
+            "POST",
+            "/__bunko/api/library",
+            {"op": "section", "project": "new", "folder": "clips", "icon": None},
+        )
+        status, _, _ = self.request(
+            "POST",
+            "/__bunko/api/library",
+            {"op": "section", "project": "nobody", "folder": "clips", "icon": "docs"},
+        )
+        self.assertEqual(status, 400)
+
+    def test_old_links_follow_a_moved_project(self):
+        from bunko.doc import library
+
+        status, _, _ = self.request(
+            "GET", "/__bunko/api/stat?path=_projects/old/documents/docs/notes.html"
+        )
+        self.assertEqual(status, 200)
+        library.to_folders(str(self.old))
+        try:
+            self.catalog.refresh()
+            status, data, _ = self.request(
+                "GET", "/__bunko/api/stat?path=_projects/old/documents/docs/notes.html"
+            )
+            self.assertEqual(
+                (status, data["moved"]), (404, "_projects/old/folders/docs/notes.html")
+            )
+            status, _, location = self.request("GET", "/_projects/old/documents/docs/notes.html")
+            self.assertEqual((status, location), (302, "/_projects/old/folders/docs/notes.html"))
+            status, data, _ = self.request(
+                "GET", "/__bunko/api/stat?path=_projects/old/documents/nothing"
+            )
+            self.assertNotIn("moved", data)
+        finally:
+            for name in os.listdir(self.old / "folders"):
+                os.rename(self.old / "folders" / name, self.old / name)
+            os.rmdir(self.old / "folders")
+            self.catalog.refresh()
+
+
 class WorkspaceFolders(unittest.TestCase):
     """A workspace whose folders/ holds a folder of its own and a link to one elsewhere, which is a section; the
     served folder links to the same place."""

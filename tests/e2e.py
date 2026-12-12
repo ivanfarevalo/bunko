@@ -1421,11 +1421,11 @@ with sync_playwright() as p:
     git("add", "-A", cwd=app)
     git("commit", "-qm", "start", cwd=app)
     git("worktree", "add", "-q", "-b", "quick", str(app.parent / "app-quick"), cwd=app)
-    (library / "projects" / "app" / "docs").mkdir(parents=True)
+    (library / "projects" / "app" / "folders" / "docs").mkdir(parents=True)
     (library / "projects" / "app" / "bunko.json").write_text(
         json.dumps({"repo": str(app), "workspace": "team"})
     )
-    (library / "projects" / "app" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
+    (library / "projects" / "app" / "folders" / "docs" / "plan.html").write_text("<h1>Plan</h1>")
     team = library / "workspaces" / "team"
     (team / "folders" / "reports").mkdir(parents=True)
     (team / "folders" / "reports" / "week.html").write_text("<h1>Week</h1>")
@@ -1530,21 +1530,27 @@ with sync_playwright() as p:
         and "src" in tab.locator("#view").inner_text(),
         tab.locator("#crumbs").inner_text(),
     )
-    tab.goto(url + "/#/_projects/app/documents/docs/plan.html")
+    tab.goto(url + "/#/_projects/app/documents/docs/plan.html")  # its address before folders/
     tab.wait_for_selector(
-        "#library a.row.current[data-path='_projects/app/documents/docs/plan.html']"
+        "#library a.row.current[data-path='_projects/app/folders/docs/plan.html']"
     )
     crumbs = [part.strip() for part in tab.locator("#crumbs").inner_text().split("/")]
     check(
-        "a document opens in its project",
-        crumbs[1:] == ["app", "Documents", "docs", "plan.html"],
+        "an old link opens the document in its project's folders",
+        crumbs[1:] == ["app", "docs", "plan.html"]
+        and tab.evaluate("location.hash") == "#/_projects/app/folders/docs/plan.html",
         crumbs,
     )
     names = tab.evaluate(
         "fetch('/__bunko/api/list?path=_projects/app/documents').then(r => r.json())"
         ".then(d => d.entries.map(e => e.name))"
     )
-    check("a project's bunko.json isn't shown", names == ["docs"], names)
+    check(
+        "a project's settings aren't shown, and no Documents row without documents",
+        names == []
+        and tab.locator("#library a.row[data-path='_projects/app/documents']").count() == 0,
+        names,
+    )
     snap(tab, "40-library")
     lib_ctx.close()
     proc.terminate()

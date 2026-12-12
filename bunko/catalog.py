@@ -2,11 +2,15 @@
 
 Each real folder gets a path a served folder can never have (their names never start with "_"):
 
-    _projects/<project>/documents/...          the project's folder in the library
+    _projects/<project>/documents/...          the project's folder in the library, less its settings and folders/
+    _projects/<project>/folders/<folder>/...   each folder in its folders/ directory
     _projects/<project>/worktrees/<tree>/...   each checkout of its repository, the main checkout ("main") first
     _projects/<project>/folder/<name>/...      a project without git: its own folder
     _workspaces/<name>/documents/...           a workspace's own folder in the library, less its settings and folders/
     _workspaces/<name>/folders/<folder>/...    each folder in its folders/ directory (or listed in its record)
+
+A project's or workspace's documents/ shows what's at the top of its folder: a project made before 0.10 keeps its
+documents there. When those move into folders/, their old paths still lead to them (see moved).
 
 The library is written by agents as well as people, so a record can't make the server show everything: no folder
 may be the filesystem root, or a folder holding the home folder. The home folder itself needs the user's yes when
@@ -75,11 +79,12 @@ class Catalog:
         from .doc import library
 
         roots, searchable, projects = {}, set(), []
-        hide = {RECORD}
         for name, folder, record in library.projects(self.library):
             documents = f"{PROJECTS}/{name}/documents"
-            roots[documents] = Root(folder, self.show_hidden, hide)
+            mine = Root(folder, self.show_hidden, library.SETTINGS)
+            roots[documents] = mine
             searchable.add(documents)
+            folders = self._folders(roots, searchable, f"{PROJECTS}/{name}", folder, record)
             trees, own = [], None
             repo = record.get("repo")
             if record.get("worktrees", True) is not False:
@@ -101,6 +106,8 @@ class Catalog:
                     "name": name,
                     "workspace": record.get("workspace") or None,
                     "documents": documents,
+                    "has_documents": _has_documents(mine),
+                    "folders": folders,
                     "root": folder,
                     "repo": repo,
                     "worktrees": trees,
@@ -113,26 +120,7 @@ class Catalog:
             own = Root(folder, self.show_hidden, library.SETTINGS)
             roots[documents] = own
             searchable.add(documents)
-            sections = record.get("sections")
-            sections = sections if isinstance(sections, dict) else {}
-            folders, taken = [], []
-            for label, given in library.workspace_folders(folder, record):
-                if not servable(given):
-                    continue
-                part = workspace_name(given, taken)
-                taken.append(part)
-                key = f"{WORKSPACES}/{name}/folders/{part}"
-                roots[key] = Root(given, self.show_hidden)
-                searchable.add(key)
-                icon = sections.get(label)
-                folders.append(
-                    {
-                        "name": label,
-                        "path": key,
-                        "root": os.path.abspath(given),
-                        "section": icon if isinstance(icon, str) and icon else None,
-                    }
-                )
+            folders = self._folders(roots, searchable, f"{WORKSPACES}/{name}", folder, record)
             workspaces.append(
                 {
                     "name": name,
@@ -150,17 +138,63 @@ class Catalog:
         self.view = {"projects": projects, "workspaces": workspaces}
         return changed
 
-    def section(self, workspace: str, folder: str, icon: str | None) -> None:
-        """Make one of a workspace's folders a section of its own (see library.set_section); ValueError when
-        there's no such workspace or folder."""
+    def _folders(self, roots: dict, searchable: set, base: str, folder: str, record: dict) -> list:
+        """Register a project's or workspace's folders as roots under base/folders/; the sidebar's view of them."""
         from .doc import library
 
-        for name, path, _record in library.workspaces(self.library):
-            if name == workspace:
+        sections = record.get("sections")
+        sections = sections if isinstance(sections, dict) else {}
+        folders, taken = [], []
+        for label, given in library.own_folders(folder, record):
+            if not servable(given):
+                continue
+            part = workspace_name(given, taken)
+            taken.append(part)
+            key = f"{base}/folders/{part}"
+            roots[key] = Root(given, self.show_hidden)
+            searchable.add(key)
+            icon = sections.get(label)
+            folders.append(
+                {
+                    "name": label,
+                    "path": key,
+                    "root": os.path.abspath(given),
+                    "section": icon if isinstance(icon, str) and icon else None,
+                }
+            )
+        return folders
+
+    def section(self, kind: str, owner: str, folder: str, icon: str | None) -> None:
+        """Make one of a project's or workspace's folders a section of its own (see library.set_section);
+        ValueError when there's no such project, workspace, or folder."""
+        from .doc import library
+
+        entries = library.projects if kind == "project" else library.workspaces
+        for name, path, _record in entries(self.library):
+            if name == owner:
                 library.set_section(path, folder, icon)
                 self.refresh()
                 return
-        raise ValueError(f"no workspace {workspace!r}")
+        raise ValueError(f"no {kind} {owner!r}")
+
+    def moved(self, path: str) -> str | None:
+        """Where a path under a project's or workspace's documents/ went, when it was moved into its folders/
+        (`bunko doc project --to-folders`); None when it didn't."""
+        parts = path.strip("/").split("/")
+        if len(parts) < 4 or parts[0] not in (PROJECTS, WORKSPACES) or parts[2] != "documents":
+            return None
+        kind = "projects" if parts[0] == PROJECTS else "workspaces"
+        entry = next(
+            (item for item in self.view[kind] if item["name"] == parts[1]),
+            None,
+        )
+        if not entry:
+            return None
+        target = os.path.join(entry["root"], "folders", parts[3])
+        for item in entry["folders"]:
+            if item["root"] == os.path.abspath(target):
+                return "/".join([item["path"], *parts[4:]])
+        return None
 
     def worktrees(self, repo) -> list:
         """The repository's checkouts, the main one first, from `git worktree list`; cached until worktrees come

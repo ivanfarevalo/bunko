@@ -376,14 +376,15 @@ class ProjectsAndExperiments(Case):
         self.commit()
         os.chdir(self.repo / "src" / "deep")  # a session started deep inside
         made, _, _ = self.run_doc("new", "explainer", "How it works")
-        home = self.library / "projects" / "app"
+        project = self.library / "projects" / "app"
+        home = project / "folders"  # what the sidebar shows; its settings stay above
         self.assertEqual(
             (made["in"], made["folder"], made["layout"]), ("project", str(home), "bunko")
         )
         self.assertEqual(made["document"], str(home / "docs" / "how-it-works.html"))
         self.assertEqual((made["new_project"], made["ask_workspace"]), (True, True))
         self.assertEqual(made["files_created"], [str(home / "README.md")])
-        self.assertEqual(json.loads((home / "bunko.json").read_text())["repo"], str(self.repo))
+        self.assertEqual(json.loads((project / "bunko.json").read_text())["repo"], str(self.repo))
         self.assertEqual(
             self.git("status", "--porcelain"), ""
         )  # nothing written into the repository
@@ -414,8 +415,9 @@ class ProjectsAndExperiments(Case):
         moved.parent.mkdir()
         shutil.move(str(self.repo), str(moved))
         place, _, _ = self.run_doc("where", str(moved))
-        self.assertEqual((place["project"], place["new_project"]), (made["folder"], False))
-        record = json.loads((pathlib.Path(made["folder"]) / "bunko.json").read_text())
+        project = os.path.dirname(made["folder"])
+        self.assertEqual((place["project"], place["new_project"]), (project, False))
+        record = json.loads((pathlib.Path(project) / "bunko.json").read_text())
         self.assertEqual(record["repo"], str(moved))
 
     def test_two_repositories_with_one_name(self):
@@ -427,7 +429,10 @@ class ProjectsAndExperiments(Case):
         one = self.run_doc("new", "status", "Week")[0]["folder"]
         os.chdir(other)
         two = self.run_doc("new", "status", "Week")[0]["folder"]
-        self.assertEqual((os.path.basename(one), os.path.basename(two)), ("app", "app-2"))
+        self.assertEqual(
+            (os.path.basename(os.path.dirname(one)), os.path.basename(os.path.dirname(two))),
+            ("app", "app-2"),
+        )
 
     def test_a_folder_without_git_is_a_project_on_request(self):
         os.chdir(self.repo / "src")
@@ -439,7 +444,9 @@ class ProjectsAndExperiments(Case):
             (str(self.library / "projects" / "app"), None),
         )
         made, _, _ = self.run_doc("new", "status", "Week")
-        self.assertEqual((made["folder"], made["ask_workspace"]), (recorded["project"], False))
+        self.assertEqual(
+            (made["folder"], made["ask_workspace"]), (recorded["project"] + "/folders", False)
+        )
 
     def test_the_library_is_never_inside_a_repository(self):
         self.commit()
@@ -512,6 +519,59 @@ class ProjectsAndExperiments(Case):
         _, _, err = self.run_doc("workspace", "add", "acme", "/", "--allow-home", ok=False)
         self.assertIn("won't show it", err)
 
+    def test_a_project_links_folders_and_makes_sections(self):
+        self.commit()
+        data = self.dir / "drive" / "clips"
+        data.mkdir(parents=True)
+        os.chdir(self.repo)
+        made, _, _ = self.run_doc("project", "--link", str(data))
+        project = pathlib.Path(made["project"])
+        self.assertEqual(
+            [(f["name"], f["real"]) for f in made["folders"]],
+            [
+                ("clips", str(data)),
+                ("docs", str(project / "folders" / "docs")),
+                ("notes", str(project / "folders" / "notes")),
+            ],
+        )
+        shown, _, _ = self.run_doc(
+            "project", str(project), "--section", "clips", "--icon", "database"
+        )
+        self.assertEqual(
+            {f["name"]: f.get("section") for f in shown["folders"]}["clips"], "database"
+        )
+        shown, _, _ = self.run_doc("project", "--unlink", str(data))
+        self.assertNotIn("clips", [f["name"] for f in shown["folders"]])
+        self.assertTrue(data.is_dir())
+
+    def test_a_project_from_before_folders_moves_on_request(self):
+        self.commit()
+        project = self.library / "projects" / "app"
+        (project / "docs").mkdir(parents=True)
+        (project / "docs" / "plan.html").write_text("<h1>Plan</h1>")
+        (project / "experiments" / "20261201_speed").mkdir(parents=True)
+        (project / "styles").mkdir()
+        (project / "bunko.json").write_text(
+            json.dumps({"repo": str(self.repo), "experiments": str(project / "experiments")})
+        )
+        os.chdir(self.repo)
+        before, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual(before["folder"], str(project))  # an older project keeps its shape
+        moved, _, _ = self.run_doc("project", "--to-folders")
+        own = project / "folders"
+        self.assertEqual(
+            moved["moved"],
+            [str(own / name) for name in ("README.md", "docs", "experiments", "notes")],
+        )
+        self.assertTrue((project / "styles").is_dir())  # settings stay at the top
+        record = json.loads((project / "bunko.json").read_text())
+        self.assertEqual(record["experiments"], str(own / "experiments"))
+        after, _, _ = self.run_doc("new", "status", "Week")
+        self.assertEqual((after["folder"], after["existed"]), (str(own), True))
+        (project / "docs").mkdir()
+        _, _, err = self.run_doc("project", "--to-folders", ok=False)
+        self.assertIn("already has docs", err)
+
     def test_workspace_folders_link_and_become_sections(self):
         data = self.dir / "drive" / "data"
         data.mkdir(parents=True)
@@ -542,7 +602,7 @@ class ProjectsAndExperiments(Case):
         self.run_doc("config", "set", "experiments", str(self.dir / "personal"), "--scope", "user")
         os.chdir(self.repo)
         place, _, _ = self.run_doc("where", ".")
-        home = self.library / "projects" / "app"
+        home = self.library / "projects" / "app" / "folders"
         self.assertEqual((place["experiments"], place["suggested_experiments"]), (None, None))
         self.run_doc("new", "status", "Week")
         place, _, _ = self.run_doc("where", ".")  # a user default doesn't reach projects
@@ -573,7 +633,7 @@ class ProjectsAndExperiments(Case):
         made, _, _ = self.run_doc("new", "status", "Week", "--experiment", "gate tuning")
         self.assertEqual(pathlib.Path(made["folder"]).parent, team / "experiments")
         doc, _, _ = self.run_doc("new", "status", "Week")
-        self.assertEqual(doc["folder"], str(self.library / "projects" / "tool"))
+        self.assertEqual(doc["folder"], str(self.library / "projects" / "tool" / "folders"))
         _, _, err = self.run_doc("config", "set", "theme", "brief", "--scope", str(tool), ok=False)
         self.assertIn("writes nothing into repositories", err)
 
