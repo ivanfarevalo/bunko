@@ -133,7 +133,9 @@ class Settings(Case):
         self.assertEqual(
             out["saved"], str(self.dir / "home" / "Bunko" / "projects" / "work" / "bunko.json")
         )
-        self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o644)
+        mask = os.umask(0)
+        os.umask(mask)
+        self.assertEqual(os.stat(out["saved"]).st_mode & 0o777, 0o666 & ~mask)  # an ordinary file
         self.assertFalse((self.work / ".bunko").exists())
 
     def test_bad_values_are_refused(self):
