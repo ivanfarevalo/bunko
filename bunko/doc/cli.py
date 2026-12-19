@@ -257,7 +257,38 @@ def build_parser() -> argparse.ArgumentParser:
         "project",
         help="record a folder as a project, with its folder in the library (default: this git repository)",
     )
-    project.add_argument("path", nargs="?")
+    project.add_argument(
+        "path", nargs="?", help="its repository or folder, or its folder in the library"
+    )
+    project.add_argument(
+        "--link",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="link a folder elsewhere into its folders/ (a dataset, say); repeat for more",
+    )
+    project.add_argument(
+        "--unlink",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="remove such a link (only the link: the folder stays)",
+    )
+    project.add_argument(
+        "--section",
+        metavar="FOLDER",
+        help="show one of its folders as a section of its own, with --icon (default folder); --off puts it back",
+    )
+    project.add_argument("--icon", default="folder", choices=library.SECTION_ICONS)
+    project.add_argument(
+        "--off", action="store_true", help="with --section: back among its Folders"
+    )
+    project.add_argument(
+        "--to-folders",
+        action="store_true",
+        help="move a project made before 0.10 into today's shape: its documents, notes, and experiments into "
+        "folders/",
+    )
     project.add_argument(
         "--allow-home",
         action="store_true",
@@ -620,25 +651,70 @@ def _start_workspace(lib: str, name: str) -> str:
     return folder
 
 
+def _folders(folder: str, record: dict) -> list:
+    """A project's or workspace's folders, as the commands print them."""
+    sections = record.get("sections") if isinstance(record.get("sections"), dict) else {}
+    return [
+        {
+            "name": label,
+            "path": path,
+            "real": os.path.realpath(path),
+            **({"section": sections[label]} if label in sections else {}),
+        }
+        for label, path in library.own_folders(folder, record)
+    ]
+
+
 def cmd_project(args) -> None:
     settings = Settings()
     lib = _library(settings)
     given = os.path.abspath(os.path.expanduser(args.path)) if args.path else None
     if given and not os.path.isdir(given):
         raise ConfigError(f"No folder {given}")
-    repo = workspace.git_root(given or os.getcwd())
-    top = (
-        repo if (repo and (not given or os.path.realpath(given) == repo)) else given or os.getcwd()
-    )
-    _check_reach(top, args.allow_home)
-    folder, created = library.add_project(lib, top, args.name)
-    made = workspace.create(workspace.at(folder, "project"), folder)
+    in_library = library.in_library(lib, given, library.PROJECTS) if given else None
+    if in_library:  # named by its folder in the library
+        folder, created = in_library, False
+        top = library.read(os.path.join(folder, library.FILE)).get("repo") or folder
+    else:
+        repo = workspace.git_root(given or os.getcwd())
+        top = (
+            repo
+            if (repo and (not given or os.path.realpath(given) == repo))
+            else given or os.getcwd()
+        )
+        _check_reach(top, args.allow_home)
+        folder, created = library.add_project(lib, top, args.name)
+    moved = []
+    if args.to_folders:
+        try:
+            moved = library.to_folders(folder)
+        except library.LibraryError as error:
+            raise ConfigError(str(error)) from None
+    made = workspace.create(workspace.at(folder, "project"), library.home(folder))
+    for path in args.link:
+        path = os.path.abspath(os.path.expanduser(path))
+        if not os.path.isdir(path):
+            raise ConfigError(f"No folder {path}")
+        _check_reach(path, args.allow_home)
+        library.link_folder(folder, path)
+    for path in args.unlink:
+        if not library.unlink_folder(folder, os.path.abspath(os.path.expanduser(path))):
+            raise ConfigError(
+                f"{path} isn't linked in this project. Its own folders (not links) are only removed by the user."
+            )
+    if args.section:
+        try:
+            library.set_section(folder, args.section, None if args.off else args.icon)
+        except library.LibraryError as error:
+            raise ConfigError(str(error)) from None
     out = {
         "project": folder,
         "repo": os.path.realpath(top),
         "created": created,
         "files_created": made,
     }
+    if moved:
+        out["moved"] = moved
     if args.workspace:
         _start_workspace(lib, args.workspace)
         joined = _join(folder, os.path.basename(library.workspace_folder(lib, args.workspace)))
@@ -653,7 +729,9 @@ def cmd_project(args) -> None:
         else:
             record.pop("worktrees", None)
         library.write(path, record)
-    out["worktrees"] = library.read(os.path.join(folder, library.FILE)).get("worktrees", True)
+    record = library.read(os.path.join(folder, library.FILE))
+    out["worktrees"] = record.get("worktrees", True)
+    out["folders"] = _folders(folder, record)
     out["link"] = workspace.link(folder)
     emit(out)
 
@@ -680,20 +758,11 @@ def _members(lib: str, name: str) -> dict:
         for project, _folder, data in library.projects(lib)
         if data.get("workspace") == os.path.basename(folder)
     ]
-    sections = record.get("sections") if isinstance(record.get("sections"), dict) else {}
     return {
         "workspace": os.path.basename(folder),
         "folder": folder,
         "projects": projects,
-        "folders": [
-            {
-                "name": label,
-                "path": path,
-                "real": os.path.realpath(path),
-                **({"section": sections[label]} if label in sections else {}),
-            }
-            for label, path in library.workspace_folders(folder, record)
-        ],
+        "folders": _folders(folder, record),
     }
 
 

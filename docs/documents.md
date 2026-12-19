@@ -54,7 +54,7 @@ Settings live in scopes:
 | `~/.config/bunko/doc.json` | You, everywhere |
 | `.bunko/doc.json` in a folder outside any repository | Everything under that folder |
 | `bunko.json` in a workspace's library folder | Its settings, and which of its folders are sections |
-| `bunko.json` in a project's library folder | That project's documents and experiments |
+| `bunko.json` in a project's library folder | That project's settings, and which of its folders are sections |
 
 A document gets its settings from every scope that covers it, and **the
 closest one wins**: you, then folder settings above the work (above the
@@ -70,7 +70,7 @@ workspace's library folder, or a folder's `.bunko/`) hold its themes and styles.
 | Setting | Default | Meaning |
 |---|---|---|
 | `library` | `~/Bunko` | The library folder, outside any git repository |
-| `experiments` | none | The experiments folder, where new experiments go. A relative path is relative to the folder whose settings set it (a project's or workspace's library folder, say). One in your own settings covers work outside projects and workspaces. (Before 0.5: `root`.) |
+| `experiments` | none | The experiments folder, where new experiments go. A relative path is relative to the folder whose settings set it (a project's or workspace's `folders/` in the library, say). One in your own settings covers work outside projects and workspaces. (Before 0.5: `root`.) |
 | `experiment_layout` | `experiment` | How new experiments are laid out |
 | `layout` | `bunko` | How a project's or workspace's library folder is laid out: where its documents go |
 | `theme` | `house` | The page's structure (see [Styles and themes](#styles-and-themes)) |
@@ -126,18 +126,21 @@ bunko doc kind add weekly --description "Weekly status for my manager" \
 | | What it is | Example |
 |---|---|---|
 | **Library** | The one folder holding your Bunko documents: `~/Bunko` (or `~/BunkoDocs` when `~/Bunko` is a git repository), never inside a repository | `~/Bunko` |
-| **Project** | Usually a git repository. Its documents, notes, and experiments live in its folder in the library. The repository itself is never written to. | `~/code/app` → `~/Bunko/projects/app/` |
+| **Project** | Usually a git repository. Its documents, notes, and experiments live in its `folders/` in the library; a folder elsewhere (a dataset) can be linked there. The repository itself is never written to. | `~/code/app` → `~/Bunko/projects/app/folders/` |
 | **Workspace** | Projects (each in one workspace at most) and folders that belong together. Its folders, and its own documents, live in its `folders/` in the library; a folder elsewhere is linked there. | `acme` → `~/Bunko/workspaces/acme/folders/` |
-| **Experiment** | A dated folder in an experiments folder, with its own code, runs, and documents | `~/Bunko/projects/app/experiments/20261206_gate-tuning/` |
+| **Experiment** | A dated folder in an experiments folder, with its own code, runs, and documents | `~/Bunko/projects/app/folders/experiments/20261206_gate-tuning/` |
 
 ```
 ~/Bunko/
 ├── projects/
 │   └── app/
 │       ├── bunko.json              which repository it is (path and origin remote), its workspace, its settings
-│       ├── docs/                   documents; docs/build rebuilds them, docs/data holds their files
-│       ├── notes/                  write-ups, plans, working notes
-│       └── experiments/            made with the first experiment
+│       ├── styles/                 its own styles, if any
+│       └── folders/                what the sidebar shows under the project
+│           ├── docs/               documents; docs/build rebuilds them, docs/data holds their files
+│           ├── notes/              write-ups, plans, working notes
+│           ├── experiments/        made with the first experiment
+│           └── clips -> /mnt/data/clips    a folder elsewhere, linked
 └── workspaces/
     └── acme/
         ├── bunko.json              settings for everything in it, and which folders are sections
@@ -157,6 +160,18 @@ nothing is lost when the worktree is removed. A repository that moved is
 found again by its `origin` remote. Two repositories with the same folder name
 get `app` and `app-2`. A folder without git becomes a project when you say so:
 `bunko doc project FOLDER`.
+
+**Projects and workspaces are shaped alike:** settings at the top, out of
+sight, and everything else in `folders/`, which the sidebar shows. A folder
+elsewhere can be linked in (`bunko doc project --link DIR`), and any folder
+there can be a **section**: shown right under the project with an icon of its
+own, like Experiments (`--section experiments --icon flask`, or the folder's
+⋯ menu in the sidebar).
+
+**Projects made before 0.10** keep their documents at the top of their
+folder, shown as Documents, until you move them:
+`bunko doc project PROJECT --to-folders` moves everything but the settings
+into `folders/`. Links to the old addresses still open the moved files.
 
 **Why outside the repository:** files inside a repository that git ignores
 exist only in the checkout that wrote them, and git removes them with a
@@ -194,11 +209,11 @@ bunko doc workspace section acme experiments --icon flask   # a folder shown as 
 bunko doc workspace list
 bunko doc project ~/notes/thesis --alone            # a folder without git, in no workspace
 bunko doc new proposal "Shared tracker" --workspace acme
-bunko doc keep ~/Bunko/projects/app/docs/design.html --to docs/
+bunko doc keep ~/Bunko/projects/app/folders/docs/design.html --to docs/
 ```
 
 **Experiments** go in the experiments folder of the project or workspace,
-asked for once (the agent suggests `experiments/` in its library folder) and
+asked for once (the agent suggests `experiments/` in its `folders/`) and
 made with the first experiment. An experiments folder in your own settings
 covers work outside projects and workspaces only. A document goes to the
 **closest experiment or project**: working inside an experiment puts its
@@ -328,6 +343,7 @@ Every command prints JSON.
 | `bunko doc init --defaults \| --style S [--theme T] [--fonts F] [--library F] [--experiments F] [--experiment-layout L] [--layout L]` | First-time setup. The look is a choice: it refuses to run without `--defaults` or `--style`. |
 | `bunko doc where [FOLDER]` | The project (or that it's new), workspace, and experiments folder for work in a folder, and whether to ask about its workspace |
 | `bunko doc project [FOLDER] [--name N] [--workspace W \| --alone]` | Record a folder as a project (default: this git repository), with its folder in the library; put it in a workspace, or in none |
+| `bunko doc project [FOLDER] [--link DIR] [--unlink DIR] [--section F [--icon I] [--off]] [--to-folders]` | Link folders into a project's `folders/` (or remove the links), show one of its folders as a section, or move a project made before 0.10 into `folders/` |
 | `bunko doc workspace list\|show\|new\|add\|remove [NAME] [PATH…]` | Workspaces: add or remove projects (repositories) and folders (linked into its `folders/`); adding a project to another workspace moves it |
 | `bunko doc workspace section NAME FOLDER [--icon I] [--off]` | Show one of a workspace's folders as a section of its own, with an icon (`folder`, `flask`, `docs`, `database`, `chart`, `box`, `star`); `--off` puts it back among its Folders |
 | `bunko doc keep FILE --to FOLDER` | Copy a document (with its data folder) or a folder from the library into the project's repository; again, to refresh the copy |

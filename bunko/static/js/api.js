@@ -15,7 +15,8 @@ export async function api(name, params) {
   if (response.status === 401 || (response.status === 403 && ["no-identity", "not-allowed"].includes(data.error))) {
     location.reload(); // the server answers a page load with its sign-in page
   }
-  if (!response.ok) throw Object.assign(new Error(data.error || "request failed"), { status: response.status });
+  if (!response.ok)
+    throw Object.assign(new Error(data.error || "request failed"), { status: response.status, moved: data.moved });
   return data;
 }
 

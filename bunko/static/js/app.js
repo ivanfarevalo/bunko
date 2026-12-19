@@ -8,7 +8,7 @@ import { icon } from "./icons.js";
 import { kindOf } from "./kinds.js";
 import { closeFolderMenu, LIBRARY_POLL_MS, loadLibrary } from "./library.js";
 import { AUTO_RELOAD_MAX } from "./limits.js";
-import { baseName, encodePath, homePath, isLibrary, setHome } from "./paths.js";
+import { appUrl, baseName, encodePath, homePath, isLibrary, setHome } from "./paths.js";
 import { changePlaces, closeStarMenu, closeTagMenu, loadPlaces, toggleSection } from "./places.js";
 import { input, setSearchMode, setupSearch, showFooter, showSearchScope, watchIndexing } from "./search.js";
 import { closeSettings, openSettings } from "./settings-panel.js";
@@ -95,8 +95,11 @@ export async function render({ keepScroll = false } = {}) {
   let stat = null;
   try {
     stat = await api("stat", { path });
-  } catch {
-    /* shown below */
+  } catch (error) {
+    if (error.moved && alive()) {
+      location.replace(appUrl(error.moved)); // an old link into a project moved into its folders/
+      return;
+    }
   }
   if (!alive()) return;
   state.stat = stat;

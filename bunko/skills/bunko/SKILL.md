@@ -137,9 +137,10 @@ Words, used the same way with the user:
 - the **library** is the one folder holding the user's Bunko documents
   (`~/Bunko` by default), outside every git repository;
 - a **project** is usually a git repository. Its documents, notes, and
-  experiments live in its folder in the library (`projects/<name>/`), the
-  same folder from every checkout and worktree of it. Bunko never writes into
-  the repository unless the user asks to keep a document there;
+  experiments live in its folder in the library (`projects/<name>/folders/`,
+  or the top of `projects/<name>/` for a project made before 0.10), the same
+  folder from every checkout and worktree of it. Bunko never writes into the
+  repository unless the user asks to keep a document there;
 - a **workspace** is projects (one workspace each, at most) and folders that
   belong together. Its folders live in `workspaces/<name>/folders/`: its own,
   and links to folders elsewhere. Its own documents, about several of its

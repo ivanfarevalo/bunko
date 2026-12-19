@@ -262,6 +262,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(
                 real, kind=content_type(path)
             )  # by the requested name: a symlink's target may have none
+        moved = self.root.catalog.moved(path) if self.root.catalog else None
+        if moved:
+            return self.redirect("/" + quote(moved) + (f"?{url.query}" if url.query else ""))
         return self.not_found()
 
     def in_workspace(self, url) -> str:
@@ -353,7 +356,9 @@ class Handler(BaseHTTPRequestHandler):
             info = os.stat(real)
             self.serving = self.root.root_of(path)
         except (Blocked, OSError):
-            return self.send_error_json("not found", HTTPStatus.NOT_FOUND)
+            moved = self.root.catalog.moved(path) if self.root.catalog else None
+            body = {"error": "not found", **({"moved": moved} if moved else {})}
+            return self.send_json(body, HTTPStatus.NOT_FOUND)
         return getattr(self, PATH_ENDPOINTS[name])(real, info, query)
 
     def top(self, endpoint: str) -> None:
@@ -548,9 +553,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json({"workspaces": list(self.root.roots)})
 
     def change_library(self) -> None:
-        """Make a workspace's folder a section of its own, or put it back among its folders:
-        {"op": "section", "workspace": NAME, "folder": NAME, "icon": ICON or null}. Only the workspace's
-        bunko.json changes."""
+        """Make a project's or workspace's folder a section of its own, or put it back among its folders:
+        {"op": "section", "workspace": NAME (or "project": NAME), "folder": NAME, "icon": ICON or null}. Only
+        its bunko.json changes."""
         catalog = self.root.catalog
         if not catalog:
             return self.not_found()
@@ -560,15 +565,16 @@ class Handler(BaseHTTPRequestHandler):
         if change is None:
             return None
         icon = change.get("icon")
+        kind = "project" if "project" in change else "workspace"
         if (
             change.get("op") != "section"
-            or not isinstance(change.get("workspace"), str)
+            or not isinstance(change.get(kind), str)
             or not isinstance(change.get("folder"), str)
             or not (icon is None or isinstance(icon, str))
         ):
             return self.send_error_json("bad request", HTTPStatus.BAD_REQUEST)
         try:
-            catalog.section(change["workspace"], change["folder"], icon)
+            catalog.section(kind, change[kind], change["folder"], icon)
         except (ValueError, OSError) as error:
             return self.send_error_json(str(error), HTTPStatus.BAD_REQUEST)
         return self.send_json({"library": catalog.library, **catalog.view})
