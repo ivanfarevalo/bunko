@@ -222,12 +222,12 @@ above, out of sight. Projects link folders and have sections
 `--to-folders` moves them, and links to their old addresses still open the
 moved files.
 
-**Next.** Set up a team's reports with a video player
-(a folder-scoped theme and guideline), test the new-user path on a fresh
-machine, and on to `bundle`, the Reports sidebar section, and the Claude Code
-plugin.
+**Next.** A security review, then `bunko service` on macOS. `bundle`, the
+Reports sidebar section, and the Claude Code plugin are in the
+[Roadmap](Roadmap.md)'s backlog.
 
 ## What comes next
 
-See the [Roadmap](Roadmap.md) for the next phases: "ask your files" and team
+See the [Roadmap](Roadmap.md) for the next steps (a security review, then
+`bunko service` on macOS) and the phases after: "ask your files" and team
 use.

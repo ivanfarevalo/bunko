@@ -4,28 +4,22 @@ Where Bunko is going, in the order we expect to get there. The reasons behind
 the order are in [Goals and plan](Goals-and-Plan.md), and finished work moves
 to [Phases](Phases.md).
 
-## Now: more ways to run it
+## Now: a security review
 
-- A Docker image, built by the same workflow, for home servers and teams.
-- `bunko service` on macOS (launchd), and a check of Windows support.
+A sweep of the server, the viewers, the library's writes, and the release
+process for gaps, then closing the ones that matter, before the agent work
+adds new ways in.
 
-## Next: a companion for AI agents
+## Next: `bunko service` on macOS
 
-AI coding agents write plans, notes, and HTML reports into the folders Bunko
-serves. A few small features make Bunko the natural place to read them:
+`bunko service` with launchd on macOS, as it uses systemd user units on Linux.
 
-- ~~**`bunko link <path>`**~~ *Done in 0.4.0:* prints the app URL for a
-  file, so an agent can end its work with a link instead of a path. A line in
-  an agent's instructions (for example `CLAUDE.md`) is enough to use it.
-- ~~**Documents: `/bunko` and `bunko doc`** (first called `/report`).~~ *Done in 0.4.0.* Next: `bundle`, the Reports sidebar section, then the plugin. Agent-written HTML reports in a
-  consistent, configurable style and layout, ending with the Bunko link. See
-  [Report design](Report-Design.md).
-- **A "Changed recently" section** in the sidebar: files modified in the last
-  few hours, so what an agent just wrote is one click away.
-- ~~**Word, Excel and PDF in content search,** with kinds (documents, data,
-  code).~~ *Done in 0.9.1;* see [Search design](Search-Design.md).
-- **Tag rename and delete in the same in-app box** as favorites, replacing the
-  browser's prompt and confirm dialogs.
+## Done: a companion for AI agents
+
+`bunko link` (0.4.0), documents for agents with `/bunko` and `bunko doc`
+(0.4.0, see [Report design](Report-Design.md)), and Word, Excel, and PDF in
+content search with kinds (0.9.1, see [Search design](Search-Design.md)). The
+items left from this phase are in the backlog below.
 
 ## Then: ask your files
 
@@ -112,6 +106,21 @@ What a team or organization would need beyond today's access modes:
 - **PowerPoint (`.pptx`)** as a slide-by-slide view, and older Office formats
   through an optional converter.
 - **An audit log** of who opened what, for folders that need one.
+
+## Backlog
+
+Wanted, not scheduled; picked up as they become useful.
+
+- **A Docker image,** built by the same workflow, for home servers and teams.
+- **A check of Windows support.**
+- **Documents, phase 2:** `bundle` (a document and its data as one file), a
+  Reports sidebar section, and a Claude Code plugin. The library's sections may
+  cover the Reports section.
+- **A "Changed recently" section** in the sidebar: files modified in the last
+  few hours, so what an agent just wrote is one click away. Recent (files you
+  opened) covers part of this.
+- **Tag rename and delete in the same in-app box** as favorites, replacing the
+  browser's prompt and confirm dialogs.
 
 ## Other ideas
 
