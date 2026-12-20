@@ -51,7 +51,7 @@ server's memory doesn't grow with the folders.
 
 ## Content search uses the map
 
-Content search gets **kinds**, chosen by chips above the results:
+Content search gets **kinds**, chosen by chips under the search box:
 
 | Kind | Files |
 |---|---|
@@ -62,7 +62,7 @@ Content search gets **kinds**, chosen by chips above the results:
 
 For the first three, the files come from the index: every file of that kind
 outside crowded folders and collections. ripgrep reads exactly those, so a
-search of the documents is complete in a second or two instead of stopping at
+search of the documents is complete in a fraction of a second instead of stopping at
 the time limit halfway through a dataset. **Everything** keeps today's live
 walk, collections included, for the rare search that needs it.
 

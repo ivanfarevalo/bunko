@@ -2,7 +2,8 @@
 
 Status: **agreed 2026-12-06** with Ivan, after review (settings and "Other
 folders" settled 2026-12-07). Replaces the in-repo Bunko folder of 0.7. Built:
-the library in 0.8, the browser sections in 0.9.
+the library in 0.8, the browser sections in 0.9, a workspace's `folders/` and
+sections in 0.9.1, projects' `folders/` in 0.10.
 
 ## Why
 
@@ -66,6 +67,12 @@ ordinary tracked file that git handles like code.
         └── experiments/              made with its first experiment
 ```
 
+(Since 0.9.1 for workspaces and 0.10 for projects, everything but `bunko.json`
+and `styles/` lives in a `folders/` directory: `projects/kibitz/folders/docs/`,
+`workspaces/acme/folders/experiments/`, and links to folders elsewhere. A
+workspace is a folder in the library after all. See
+[In the browser](#in-the-browser).)
+
 ## Projects
 
 **Recognized from git, wherever the session is.** Bunko finds the repository
@@ -106,13 +113,14 @@ The closest wins: project, then workspace, then you.
 
 Folder scopes (a `.bunko/` in a folder, such as `~/Acme/.bunko`) are still
 read, so existing setups keep working, but nothing new is saved in one:
-workspace settings do that job. When a workspace covers such a folder, Bunko
-offers to move its settings into the workspace.
+workspace settings do that job. (Changed while building 0.8: folder settings
+can still be changed outside repositories. See
+[Decided after review](#decided-after-review).)
 
 ## Documents
 
 - `bunko doc new` resolves the project and writes in
-  `~/Bunko/projects/<name>/`, by its layout. From a worktree it's the same
+  `~/Bunko/projects/<name>/` (its `folders/` since 0.10), by its layout. From a worktree it's the same
   path, so the link and the file are the same for every session.
 - **Helper agents isolated in a worktree can't write there.** The skill tells
   them to return their content to the session that started them, which
@@ -142,6 +150,10 @@ bunko doc workspace add acme ~/Acme/analytics ~/Acme/toolkit         # projects
 bunko doc workspace add acme /mnt/data/acme/experiments             # a folder
 bunko doc workspace remove acme ~/Acme/toolkit                       # the list only
 ```
+
+(Since 0.9.1, `workspace add` puts a link to a folder in the workspace's
+`folders/`, and `remove` takes the link out; the folder itself never moves.
+Projects are still listed in `bunko.json`.)
 
 **A project belongs to one workspace at most.** Related work shares a
 workspace, and nothing foreseen needs a project in two; adding it to another
@@ -177,15 +189,21 @@ Files                         the served folders ("Other folders")
   Projects, a project, Worktrees, and Folders are groupings, drawn in the
   muted heading style with no folder icon, and aren't links. Documents, each
   worktree, and each folder are real folders: links, with the file tree
-  below them.
+  below them. (Since 0.9.1 groupings are full-size rows with icons of their
+  own, so the sidebar reads like a menu; they still aren't links.)
 - **A project appears in both places**, under its workspace and under
   Projects. Bunko is read-only, so showing it twice is harmless.
 - **Worktrees, not "Code":** the main checkout is the first worktree. A
   project without git shows its own folder, under its name, instead.
 - **Paths** no served folder can have (their names never start with `_`):
-  `_projects/<project>/documents/…`, `_projects/<project>/worktrees/<tree>/…`,
-  `_workspaces/<name>/documents/…`, `_workspaces/<name>/folders/<folder>/…`.
-  Breadcrumbs show the project or workspace as a name, not a link.
+  `_projects/<project>/folders/<folder>/…`,
+  `_projects/<project>/worktrees/<tree>/…`,
+  `_projects/<project>/folder/<name>/…` (a project without git),
+  `_workspaces/<name>/folders/<folder>/…`, and
+  `_projects/<project>/documents/…` and `_workspaces/<name>/documents/…` for
+  what's at the top of the library folder (a project from before 0.10, or a
+  workspace's older files). Breadcrumbs show the project or workspace as a
+  name, not a link.
 - **Every server shows its owner's library**, refreshed every two seconds;
   `--no-library` turns it off, and `bunko doc project --hide-worktrees`
   keeps one repository out. The running server records these folders, so
@@ -223,13 +241,15 @@ Files                         the served folders ("Other folders")
   there, once.
 
 **Experiments** in a project or a workspace start in its library folder,
-`experiments/<date>_<name>/`. The folder is made with the first experiment,
+`experiments/<date>_<name>/` (in its `folders/` since 0.9.1 for workspaces
+and 0.10 for projects). The folder is made with the first experiment,
 not before, and the agent asks once where experiments should go, suggesting
 that one. Layouts stay defaults: any arrangement can be saved instead.
 
 **Hidden everywhere:** dotfiles and dot-folders, as today, and credential
 files (`*.pem`, `*.key`, `id_rsa*`, `credentials*.json`, `*.p12`) in every
-workspace. Search skips `node_modules`, `__pycache__`, and build output.
+workspace. Search skips `node_modules`, `__pycache__`, `site-packages`, and
+`venv`.
 
 ### Workspaces and servers
 
@@ -274,6 +294,7 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
 2. **0.9, workspaces in the browser.** The workspace section with its
    picker, Projects (Documents, Worktrees), Folders, and Documents; Files for
    served folders; credential files hidden; search skipping heavy folders.
+   (0.9.1 lists every workspace instead, and the picker is gone.)
 
 ## Decided after review
 
@@ -290,7 +311,8 @@ that folder, `bunko --temp FOLDER` adds one for this run only, and
   workspaces.
 - 0.9, agreed 2026-12-07: repositories are shown by default; projects are
   listed under Projects as well as their workspace; one workspace at a time,
-  with a picker; groupings drawn as named sections, distinct from folders;
+  with a picker (replaced in 0.9.1 by listing every workspace); groupings
+  drawn as named sections, distinct from folders;
   a project's checkouts are all "Worktrees", the main one first, instead of
   a separate "Code".
 - The library's guard names the repository it found. Found while checking:

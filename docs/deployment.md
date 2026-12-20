@@ -1,7 +1,8 @@
 # Deployment
 
-Bunko is a single process with no state beyond a thumbnail cache, so it runs
-however you like. Pick the access setup from [security.md](security.md) first;
+Bunko is a single process with no state beyond caches and a few small settings
+files (see [Files Bunko writes](#files-bunko-writes)), so it runs however you
+like. Pick the access setup from [security.md](security.md) first;
 the examples here use the recommended Tailscale setup.
 
 - [Install](#install)
@@ -133,7 +134,7 @@ retries every 5 seconds until it works.
 Build the zipapp once and copy one file:
 
 ```bash
-python3 scripts/build_pyz.py     # dist/bunko.pyz, about 130 KB
+python3 scripts/build_pyz.py     # dist/bunko.pyz, about 270 KB
 scp dist/bunko.pyz server:bin/
 ssh server 'python3 ~/bin/bunko.pyz 8100 ~/reports'
 ```
@@ -150,10 +151,17 @@ Bunko never writes to the folders it serves. It writes only to:
 |---|---|---|
 | `~/.config/bunko/state/*.json` | Recent files, favorites, and tags: one file per served folder, mode 0600 | Yes; you lose those lists |
 | `~/.cache/bunko/thumbs/` | Thumbnail cache, keyed by path, size, and modification time | Yes, any time; thumbnails regenerate on demand |
+| `~/.cache/bunko/index/<pid>.*.db` | Each running server's name index, deleted when it stops | Yes, when no server is running; one left by a crashed server is cleared on the next start |
+| `~/.cache/bunko/text/` | Text taken from PDF, Word, and Excel files for content search | Yes, any time; it's extracted again when needed |
+| `~/.config/bunko/workspaces.json`, `servers/<name>.json` | The folders each server serves | Deleting one forgets those folders |
+| `$XDG_RUNTIME_DIR/bunko/servers/` (or `~/.cache/bunko/run/`) | A record per running server, which `bunko link` reads | Yes; a running server writes its record again |
+| `~/.config/bunko/doc.json`, `themes/`, `styles/`, `skills.json` | Your document settings, themes and styles, and the extra folders `bunko skill install` updates | Only if you want to start over |
+| `~/Bunko/` | The library: projects, workspaces, and the documents `bunko doc` and `/bunko` write | It's your work; don't |
+| `~/.claude/skills/bunko/`, `~/.codex/prompts/bunko.md` | The `/bunko` skill, from `bunko skill install` | Yes; install again to get it back |
 | `~/.config/bunko/token` | The access token, mode 0600, if you use `--token` | Deleting it signs everyone out; a new one is made on next start |
 | `~/.config/systemd/user/bunko-*.service` | Units from `bunko service install` | Use `bunko service uninstall` |
 
-`--cache-dir` moves the cache, and `--token-file` moves the token. Both honor
+`--cache-dir` moves the thumbnail cache, and `--token-file` moves the token. Both honor
 `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`. The thumbnail cache isn't pruned
 automatically. Browsing very large image folders adds roughly 10–20 KB per
 image, and `rm -rf ~/.cache/bunko/thumbs` clears it.

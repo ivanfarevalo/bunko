@@ -5,6 +5,10 @@ bunko [PORT] [FOLDER ...] [options]
 bunko up [options]
 bunko remove WORKSPACE
 bunko workspaces
+bunko servers
+bunko link PATH [--line N] [--server NAME]
+bunko doc new|list|check|where|keep|project|workspace|... (see documents.md)
+bunko skill install|show ...
 bunko service install|uninstall|status|logs|restart|list ...
 bunko token [--new] [--port N]
 ```
@@ -49,13 +53,18 @@ as sections of the sidebar above Files:
   then every other `git worktree`, as they come and go. A project without git
   shows its own folder instead. A project made before 0.10 shows Documents.
 
-The sections are names, not folders, and look like headings; Documents, each
-worktree, and each folder are real files. They live at paths no served folder
-can have: `/#/_projects/<project>/folders/<folder>/…`,
+The groupings (a workspace, Projects, a project, Worktrees, Folders) are
+names, not folders; sections, Documents, each worktree, and each folder are
+real files. They live at paths no served folder can have:
+`/#/_projects/<project>/folders/<folder>/…`,
 `/#/_projects/<project>/worktrees/<worktree>/…`,
 `/#/_projects/<project>/folder/<folder>/…` (a project without git),
-and `/#/_workspaces/<workspace>/folders/<folder>/…`, so `bunko link` and
-`bunko doc` links point there. Name search covers documents, folders, and each
+`/#/_projects/<project>/documents/…` (a project made before 0.10),
+`/#/_workspaces/<workspace>/folders/<folder>/…`, and
+`/#/_workspaces/<workspace>/documents/…` (loose files at a workspace's top), so
+`bunko link` and `bunko doc` links point there. A link to a file a project kept
+under `documents/` before it moved into `folders/` opens the file where it is
+now. Name search covers documents, folders, and each
 repository's main checkout, each file once: a library folder that a served
 folder already reaches (inside it, or through a link at its top) is searched
 there. On a server only this machine can reach, or for its owner, a
@@ -155,8 +164,15 @@ and says why, when no running server serves the path or the path is hidden.
 
 ## `bunko doc` and `bunko skill`
 
-Making and checking documents, and installing the `/bunko` skill for agents:
-see [documents.md](documents.md).
+Making and checking documents: see [documents.md](documents.md).
+
+| Command | Does |
+|---|---|
+| `bunko skill install` | Install or update `/bunko` for Claude Code (`~/.claude/skills/bunko/`) and Codex (`~/.codex/prompts/bunko.md`) |
+| `bunko skill install --agent claude` | Only one agent: `claude`, `codex`, or `all` (the default) |
+| `bunko skill install --claude-dir DIR` | Also install into another Claude Code config folder (a second account's `CLAUDE_CONFIG_DIR`). Remembered in `~/.config/bunko/skills.json`, so later installs and upgrades update it too. Repeat for more. |
+| `bunko skill install --forget-claude-dir DIR` | Stop installing into a folder added with `--claude-dir` (its copy stays) |
+| `bunko skill show [NAME]` | Print a skill (default `bunko`) |
 
 ## `bunko token`
 
@@ -189,8 +205,10 @@ so two services never add their folders to one another.
 |---|---|
 | `BUNKO_TOKEN` | Use this token instead of the token file |
 | `BUNKO_SERVER` | The server commands are about, when `--server` isn't given, including the server `bunko link` and `bunko doc` links come from |
-| `XDG_CONFIG_HOME` | Base for `bunko/token`, `bunko/state/`, `bunko/workspaces.json`, `bunko/servers/`, and systemd user units (default `~/.config`) |
-| `XDG_CACHE_HOME` | Base for `bunko/thumbs` (default `~/.cache`) |
+| `XDG_CONFIG_HOME` | Base for `bunko/token`, `bunko/state/`, `bunko/workspaces.json`, `bunko/servers/`, `bunko/skills.json`, `bunko/doc.json`, `bunko/themes/`, `bunko/styles/`, and systemd user units (default `~/.config`) |
+| `XDG_CACHE_HOME` | Base for `bunko/thumbs`, the name index `bunko/index/`, extracted PDF and Office text `bunko/text/`, and `bunko/run/` (default `~/.cache`) |
+| `CLAUDE_CONFIG_DIR` | Where `bunko skill install` puts the Claude Code skill (default `~/.claude`) |
+| `CODEX_HOME` | Where `bunko skill install` puts the Codex prompt (default `~/.codex`) |
 | `XDG_RUNTIME_DIR` | Base for `bunko/servers/`, the records `bunko link` reads (default `~/.cache/bunko/run`) |
 
 ## HTTP endpoints
@@ -205,12 +223,17 @@ Raw files are served at their natural paths. The app and its API live under
 | `/__bunko/api/config` | Server info, the signed-in user, and which optional tools are available |
 | `/__bunko/api/list?path=` | A folder's entries |
 | `/__bunko/api/stat?path=` | Type, size, and modification time |
-| `/__bunko/api/search?q=` | Names matching every word |
-| `/__bunko/api/grep?q=` | Matching lines inside files |
+| `/__bunko/api/search?q=` | Names matching every word. `&in=NAME` keeps to one served folder. |
+| `/__bunko/api/grep?q=` | Matching lines inside files. `&kinds=documents,data,code` picks kinds (none: everything); `&in=NAME` as above. |
 | `/__bunko/api/thumb?path=` | A JPEG thumbnail, or 404 |
 | `/__bunko/api/probe?path=` | Video frame rate, frame count, duration, and codec, or 404 |
-| `/__bunko/api/library` | The library's projects (documents and worktrees) and workspaces (documents, projects, folders), or 404 with `--no-library` |
-| `/__bunko/api/places` | Your recent files, favorites, and tags. A `POST` with a JSON change updates them; it needs the `X-Bunko-Request: 1` header. |
+| `/__bunko/api/office?path=&sheet=` | A Word document as HTML, or an Excel sheet as rows |
+| `/__bunko/api/office-part?path=&part=` | An image inside a Word document |
+| `/__bunko/api/library` | The library's projects (folders and sections, worktrees, Documents for ones made before 0.10) and workspaces (folders and sections, projects), or 404 with `--no-library`. A `POST` of `{"op": "section", "workspace" or "project": NAME, "folder": NAME, "icon": ICON or null}` makes or unmakes a section. |
+| `/__bunko/api/workspaces` | A `POST` of `{"op": "remove", "name": NAME}` stops serving a folder |
+| `/__bunko/api/places` | Your recent files, favorites, and tags. A `POST` with a JSON change updates them. |
 | `/__bunko/logout` | Clears the token cookie |
 
-The API is internal and may change between versions.
+Every `POST` needs the `X-Bunko-Request: 1` header. The `library` and `workspaces`
+changes are allowed only on a server that listens on this machine alone, or for
+its owner (`--owner`, or the first `--allow-user`). The API is internal and may change between versions.

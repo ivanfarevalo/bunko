@@ -22,8 +22,8 @@ serves. A few small features make Bunko the natural place to read them:
   [Report design](Report-Design.md).
 - **A "Changed recently" section** in the sidebar: files modified in the last
   few hours, so what an agent just wrote is one click away.
-- **Word, Excel and PDF in content search,** with kinds (documents, data,
-  code). Being built; see [Search design](Search-Design.md).
+- ~~**Word, Excel and PDF in content search,** with kinds (documents, data,
+  code).~~ *Done in 0.9.1;* see [Search design](Search-Design.md).
 - **Tag rename and delete in the same in-app box** as favorites, replacing the
   browser's prompt and confirm dialogs.
 
@@ -100,8 +100,9 @@ These hold before anything ships:
 
 ## Later: team use
 
-- **Several folders in one server** (designed: [Workspaces design](Workspaces-Design.md), awaiting review), each a named top-level entry, instead of
-  symlinks or several servers.
+- ~~**Several folders in one server,**~~ each a named top-level entry, instead
+  of symlinks or several servers. *Done in 0.6.0;* see
+  [Workspaces design](Workspaces-Design.md).
 
 What a team or organization would need beyond today's access modes:
 

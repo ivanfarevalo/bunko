@@ -22,10 +22,16 @@ screenshots, are in [docs/features.md](../docs/features.md).
 
 ## Finding files
 
-- **Name search** (`Ctrl+K`) over an in-memory index of every path, with
-  ranked results. *0.1*
+- **Name search** (`Ctrl+K`) with ranked results, over an index kept in an
+  SQLite file per server. A survey reads shallow folders first; crowded
+  folders (over 1,000 entries) and collections (50 or more look-alike
+  subfolders) are indexed by their subfolders' names only, within a budget of
+  2 million names. `--no-index` reads the folders live instead. *0.1, SQLite
+  and survey 0.9.1*
 - **Content search** (`Ctrl+Shift+F`) inside files, using ripgrep or a Python
-  fallback. Results open at the matching line, highlighted. *0.2*
+  fallback, by kind of file: Documents (the default), Data, Code, or
+  Everything. PDF, Word and Excel are searched by their text. Results open at
+  the matching line, highlighted. *0.2, kinds and PDF/Office 0.9.1*
 - **Folder tree** with lazy loading and "show more" for huge folders, and
   **galleries** for folders of images and video, with ffmpeg thumbnails. *0.1,
   thumbnails 0.2*
@@ -47,21 +53,46 @@ screenshots, are in [docs/features.md](../docs/features.md).
 ## Reports and links, for people and agents
 
 - **`bunko link PATH`** prints the URL that opens a file in the running
-  server that serves it; `bunko servers` lists them. *0.4*
+  server that serves it; `bunko servers` lists them. `--public-url` sets the
+  address links use, and `bunko link --server NAME` asks one named server.
+  *0.4, `--server` 0.7.1*
 - **`bunko doc`** makes HTML documents in a consistent theme and folder
-  layout: kinds with audiences and guidelines, workspace layouts, the house
-  and brief themes, `check --fix`, `restyle`, and settings in folder scopes.
-  *0.4*
+  layout: kinds with audiences and guidelines, layouts, the house and brief
+  themes, styles (colors and fonts, apart from themes), `check --fix`,
+  `restyle`, `sample`, and settings in project, workspace, and folder scopes.
+  *0.4, styles 0.4.1, sample 0.4.2, project and workspace scopes 0.8*
 - **The `/bunko` skill** for Claude Code and Codex (`bunko skill install`):
   the agent writes the report your way, asks where setting changes apply, and
-  hands you the link. *0.4*
+  hands you the link. `--claude-dir DIR` installs it for a second Claude
+  account too. *0.4, `--claude-dir` 0.9.2*
+
+## Workspaces and the library
+
+- **One server, many folders.** `bunko FOLDER` adds a folder to the running
+  server (or starts it); `bunko up`, `bunko remove`, and `bunko workspaces`
+  manage the saved list, `--temp` serves a folder until the server stops, and
+  `--server NAME` runs separate servers. *0.6*
+- **The library** (`~/Bunko`): documents, notes, and experiments outside every
+  repository, by project (recognized from git, one per repository, whatever
+  the worktree) and by workspace. `bunko doc keep` copies a document into the
+  repository. *0.8*
+- **Library sections in the sidebar:** every workspace and project, each
+  project's worktrees, kept out with `--hide-worktrees` or `bunko
+  --no-library`. *0.9, every workspace listed 0.9.1*
+- **`folders/` and sections.** A workspace's and a project's folders live in
+  its `folders/` (folders of its own and links to folders elsewhere), and a
+  folder can be shown right under its owner with an icon:
+  `bunko doc workspace section`, `bunko doc project --link/--section`, or the
+  folder's ⋯ menu. `bunko doc project --to-folders` moves an older project.
+  *Workspaces 0.9.1, projects 0.10*
 
 ## Access and running
 
 - **Access modes:** open (the default, like `http.server`), Tailscale identity
   behind `tailscale serve` (recommended), or an access token. *0.2*
 - **Dotfile protection,** including through symlinks, and refusal of path
-  tricks. *0.1*
+  tricks. *0.1* Credential files are hidden even with `--hidden`, serving
+  your home folder needs a yes, and `/` is refused. *0.9*
 - **Runs anywhere:** in the foreground, in tmux, as a systemd user service
   (`bunko service`), or as a single `.pyz` file. *0.1, service 0.2*
 

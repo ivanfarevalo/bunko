@@ -34,11 +34,16 @@ Front-end files are read from disk on every request, so editing
 
 ```
 bunko/
+  __main__.py       `python -m bunko` and the .pyz entry point
   cli.py            command line, `bunko token`; sets up and starts the server
   server.py         HTTP: routing, the API, files with range requests
-  paths.py          the served folder and which paths may be read
+  paths.py          the served folders (workspaces) and which paths may be read
+  saved.py          the saved lists of folders each server serves
+  catalog.py        the library's projects and workspaces, as sidebar sections and paths
+  survey.py         the walk that decides how far to index each folder
   index.py          the name index for search, an SQLite file
-  contents.py       search inside files (ripgrep, or a Python fallback)
+  contents.py       search inside files, by kind (ripgrep, or a Python fallback)
+  extract.py        the text of PDF, Word, and Excel files, cached, for content search
   access.py         open, token, and Tailscale-identity access; sign-in pages
   places.py         recent files, favorites, and tags, per user
   media.py          thumbnails (ffmpeg) and video facts (ffprobe)
@@ -47,9 +52,12 @@ bunko/
     word.py         .docx to HTML
     excel.py        .xlsx to rows
   registry.py       records of running servers, for `bunko link`
-  doc/              `bunko doc`: settings, themes, workspaces, checks
-    themes/house/   the built-in theme
-  skills/           skills for agents (report/SKILL.md) and `bunko skill install`
+  doc/              `bunko doc`: settings, themes, checks
+    library.py      the library: projects and workspaces, their folders/ and sections
+    workspace.py    which project, workspace, and experiment a folder's work belongs to
+    themes/         the built-in themes (house, brief)
+    styles/house/   the built-in style
+  skills/           skills for agents (bunko/SKILL.md) and `bunko skill install`
   service.py        `bunko service`: systemd user units
   storage.py        where bunko keeps its own config, state, and cache
   static/
@@ -84,14 +92,17 @@ and the browser tests.
 ## Tests
 
 ```bash
-uv run python -m unittest discover -s tests     # unit tests, about 10 seconds
+uv run python -m unittest discover -s tests     # unit tests, about 15 seconds
 ```
 
 The unit tests start real servers on loopback ports. They cover path
 traversal, dotfiles through symlinks, range requests, every access mode,
 thumbnails and probing (when ffmpeg is installed), content search with both
-engines, Word and Excel conversion (including damaged and hostile files), and
-service units. `tests/office_samples.py` writes the `.docx` and `.xlsx`
+engines and by kind, PDF and Office text, Word and Excel conversion (including
+damaged and hostile files), the name index and its survey, workspaces on a
+running server, the library's projects and workspaces in the sidebar, the
+document kit (`bunko doc`, the skill installer), `bunko link`, and service
+units. `tests/office_samples.py` writes the `.docx` and `.xlsx`
 fixtures from scratch, so no Office software is needed.
 
 To check the oldest supported Python:
@@ -118,7 +129,7 @@ a specific binary.
 **Runtime rules.** These keep Bunko a single command anyone can run:
 
 - Standard library only, Python 3.8 and later. Optional tools (ffmpeg,
-  ripgrep) are found on `PATH` and never required.
+  ripgrep, pdftotext) are found on `PATH` and never required.
 - No front-end build step. Plain JavaScript modules and CSS; third-party
   libraries are vendored so Bunko works offline.
 - The served folder is never written to. Bunko writes only its own config,
