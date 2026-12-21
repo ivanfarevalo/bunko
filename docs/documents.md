@@ -20,7 +20,13 @@ Install the skill once:
 ```bash
 bunko skill install          # Claude Code (~/.claude/skills) and Codex (~/.codex/prompts)
 bunko skill install --claude-dir ~/.claude-work   # also a second Claude Code account's config folder, remembered
+bunko skill install --forget-claude-dir ~/.claude-work   # stop updating that one
 ```
+
+`bunko skill install` follows `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they're
+set, `--agent claude` or `--agent codex` installs for one agent only, and the
+folders you add with `--claude-dir` are kept in `~/.config/bunko/skills.json`.
+See [cli.md](cli.md#bunko-doc-and-bunko-skill) for every option.
 
 Then, in an agent session, type `/bunko`, or ask for a write-up, status
 update, proposal, or review. The agent does the following:
@@ -78,7 +84,7 @@ workspace's library folder, or a folder's `.bunko/`) hold its themes and styles.
 | `fonts` | `web` | `web` loads the theme's fonts from Google Fonts; `system` uses only fonts already on the reader's computer |
 | `guidelines` | well organized, visual, interactive where it helps | Guidelines for every document, ahead of the layout's and the kind's |
 | `kinds` | six, see below | Types of document, merged by name across the levels |
-| `layouts` | simple, project, experiment | Folder layouts, merged by name |
+| `layouts` | bunko, simple, project, experiment | Folder layouts, merged by name |
 
 Change them with the commands, which save to your own file unless you pass
 `--scope project` (or `--project`), `--scope workspace`, or `--scope FOLDER`
@@ -323,9 +329,10 @@ bunko doc theme new mine --from house --copy           # a full copy, to rework 
 bunko doc theme use wide --scope ~/work/client
 ```
 
-Styles and themes are found in the closest scope's `.bunko/styles/` or
-`.bunko/themes/` first, then further out, then `~/.config/bunko/`, then the
-built-in ones.
+Styles and themes are found in the project's library folder first
+(`~/Bunko/projects/<name>/styles/` or `themes/`), then its workspace's, then the
+closest folder scope's `.bunko/styles/` or `.bunko/themes/` and further out,
+then `~/.config/bunko/`, then the built-in ones.
 
 Each document carries its own copy of its theme and style, between
 `<!-- bunko:theme -->` markers, so it opens anywhere. When a theme improves,
@@ -342,9 +349,10 @@ Every command prints JSON.
 |---|---|
 | `bunko doc init --defaults \| --style S [--theme T] [--fonts F] [--library F] [--experiments F] [--experiment-layout L] [--layout L]` | First-time setup. The look is a choice: it refuses to run without `--defaults` or `--style`. |
 | `bunko doc where [FOLDER]` | The project (or that it's new), workspace, and experiments folder for work in a folder, and whether to ask about its workspace |
-| `bunko doc project [FOLDER] [--name N] [--workspace W \| --alone]` | Record a folder as a project (default: this git repository), with its folder in the library; put it in a workspace, or in none |
+| `bunko doc project [FOLDER] [--name N] [--workspace W \| --alone] [--allow-home]` | Record a folder as a project (default: this git repository), with its folder in the library; put it in a workspace, or in none. FOLDER can also be the project's folder in the library. `--allow-home` is for a project at your home folder, after you agree that everyone who reaches the server sees it. |
+| `bunko doc project [FOLDER] --hide-worktrees \| --show-worktrees` | Show only the project's own folders in Bunko, or its repository's checkouts again |
 | `bunko doc project [FOLDER] [--link DIR] [--unlink DIR] [--section F [--icon I] [--off]] [--to-folders]` | Link folders into a project's `folders/` (or remove the links), show one of its folders as a section, or move a project made before 0.10 into `folders/` |
-| `bunko doc workspace list\|show\|new\|add\|remove [NAME] [PATH…]` | Workspaces: add or remove projects (repositories) and folders (linked into its `folders/`); adding a project to another workspace moves it |
+| `bunko doc workspace list\|show\|new\|add\|remove [NAME] [PATH…] [--allow-home]` | Workspaces: add or remove projects (a repository, or a project's folder in the library) and folders (linked into its `folders/`); adding a project to another workspace moves it. `--allow-home` as above. |
 | `bunko doc workspace section NAME FOLDER [--icon I] [--off]` | Show one of a workspace's folders as a section of its own, with an icon (`folder`, `flask`, `docs`, `database`, `chart`, `box`, `star`); `--off` puts it back among its Folders |
 | `bunko doc keep FILE --to FOLDER` | Copy a document (with its data folder) or a folder from the library into the project's repository; again, to refresh the copy |
 | `bunko doc config show [--at FOLDER]` / `config set KEY VALUE` | Read the settings in effect, and where each comes from; or change `library`, `experiments`, `experiment_layout`, `layout`, `theme`, `style`, `fonts`, `guidelines` |

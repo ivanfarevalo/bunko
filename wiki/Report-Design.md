@@ -183,12 +183,14 @@ The Bunko command-line tool does the work in both cases.
    - The provenance panel.
    - The skill, and `bunko skill install`.
    - The link at the end.
-2. **Sharing and finding:** `bundle`, the meta tags, and the Reports sidebar
-   section.
+2. **Sharing and finding:** `bundle`, the meta tags (built: every document
+   carries `bunko:` meta tags), and the Reports sidebar section.
 3. **Distribution:** the Claude Code plugin, and a helper library for builder
    scripts if they keep repeating code.
 
 ## Related: several folders in one server
+
+(Built in 0.6.0; see [Workspaces design](Workspaces-Design.md).)
 
 Today one Bunko process serves one folder. To see work spread across disks:
 
@@ -274,8 +276,10 @@ lives in repos: a session in a repo outside the root wasn't in any workspace,
 and a setting per session would be lost or differ between sessions. Three
 words now, each for one thing:
 
-- **Workspace:** a folder Bunko serves. (Next: one server for many workspaces,
-  listed in the sidebar; designed separately.)
+- **Workspace:** a folder Bunko serves. (One server for many of them was
+  built in 0.6.0. Since 0.8 a served folder is just a folder, and
+  "workspace" means a group of projects and folders in the library; see
+  [Library design](Library-Design.md).)
 - **Project:** a folder marked as one, usually a repo. Its settings live in it,
   so every agent session there agrees.
 - **Experiment:** a dated folder in an experiments folder, which a workspace or
@@ -291,6 +295,10 @@ project with a projects folder". The old `root`, its `layout`, and
 `--experiment`.
 
 ## The Bunko folder (2026-12-04)
+
+(Superseded by the library in 0.8: the in-repository `bunko/` folder,
+`bunko doc save`, and `--home` were removed. See
+[Library design](Library-Design.md).)
 
 Trying 0.6.1 on a new project showed that fitting documents into each repo's
 own structure costs more than it gives: `.gitignore` collisions (a `data/`

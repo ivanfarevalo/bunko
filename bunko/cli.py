@@ -30,10 +30,11 @@ EPILOG = """examples:
                                  reachable from any network, with an access token
 
 subcommands:
+  bunko up | remove NAME | workspaces                        serve your saved folders, stop serving one, list them
   bunko link PATH [--line N]                                 print the URL that opens PATH in a running bunko
   bunko servers                                              list the running servers
-  bunko doc new|list|check|init|config|kind|layout|theme     make and check documents (see docs/documents.md)
-  bunko skill install                                        install /bunko for Claude Code and Codex
+  bunko doc new|list|check|where|keep|project|workspace|...  make and check documents (bunko doc --help)
+  bunko skill install|show                                   install /bunko for Claude Code and Codex
   bunko service install|uninstall|status|logs|restart|list   run as a systemd user service
   bunko token [--new] [--port N]                             show or replace the access token
 

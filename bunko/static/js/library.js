@@ -1,7 +1,7 @@
 // The library's workspaces and projects: sidebar sections like Recent and Favorites. Their groupings (a
-// workspace, Projects, a project, Worktrees, Folders) are names, not folders, and look like headings. Documents,
-// each worktree, and each folder are real folders, drawn like the file tree below them. A workspace's folder can
-// be made a section of its own, drawn right under the workspace with its own icon.
+// workspace, Projects, a project, Worktrees, Folders) are names, not folders, drawn as rows with their own icons.
+// Documents, each worktree, and each folder are real folders, drawn like the file tree below them. A workspace's
+// or project's folder can be made a section of its own, drawn right under its owner with its own icon.
 
 import { API, api } from "./api.js";
 import { $, h, placePopover, toast } from "./dom.js";

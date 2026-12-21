@@ -1,7 +1,8 @@
 # Design: one server, many workspaces
 
 Status: **agreed 2026-12-02** (Ivan's answers are under "Decisions" at the end). **All four phases built and
-released in 0.6.0** (2026-12-03).
+released in 0.6.0** (2026-12-03). The command written here as `bunko add` shipped as `bunko FOLDER`: run in
+a folder while your server runs, it adds the folder.
 
 ## The problem
 
@@ -53,7 +54,8 @@ out again.
 A **Workspaces** section above Files, one row per workspace: its name, and its
 tree when expanded. The breadcrumb starts with the workspace name. With one
 workspace the section is a single row, so nothing looks different for people
-who use one folder.
+who use one folder. (Since 0.9 the served folders sit under **Files**, and
+"Workspaces" is the library's section: see [Library design](Library-Design.md).)
 
 Recent, Favorites, and Tags stay where they are and span all workspaces; each
 entry shows its workspace when there's more than one.
@@ -91,8 +93,10 @@ since raw files keep their folder structure under the prefix.
 
 Names: a folder's base name by default, made URL-safe (`Acme` → `acme`),
 unique on the server, `--name` to choose. Names can't start with `__`
-(`/__bunko/` is the app's own). A workspace name wins over a same-named
-top-level folder of the first workspace; `bunko add` warns when that happens.
+(`/__bunko/` is the app's own; since 0.9 they can't start with `_` at all,
+which the library's paths use). A workspace name wins over a same-named
+top-level folder of the first workspace. (The warning planned for that case
+wasn't built.)
 
 ## Adding and removing: who can, and how
 
@@ -136,7 +140,7 @@ mode. Personal notes on `localhost` and team material on the tailnet behind
 | Routing (`server.route`) | `/<rel>` | `/<name>/<rel>`; unknown first segment → first workspace, redirected |
 | API (`/__bunko/api/…?path=`) | path relative to the root | path includes the workspace name |
 | Places (recent, favorites, tags) | one file per root (`state/<hash of root>.json`) | one file per server, paths prefixed; the old per-root files are imported, prefixed with their workspace, on first start |
-| Search index | one per root | one per workspace, queried together |
+| Search index | one per root | one per workspace, queried together (since 0.9.1: one SQLite file per server, covering every workspace) |
 | Thumbnails | cached by real path | unchanged |
 | Registry (`bunko link`) | one root per server record | the server's workspaces; `link` picks the innermost one across all, and prints `/#/<name>/<rel>` |
 | Sidebar | one tree | a Workspaces section; the Files tree is per workspace |

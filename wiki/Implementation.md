@@ -9,11 +9,17 @@ How Bunko is built, and why. The file-by-file layout is in
 browser ──HTTP──> ThreadingHTTPServer ──> Handler (server.py)
                                             │
           ┌───────────────┬─────────────────┼──────────────┬──────────────┐
-       Access          Root            SearchIndex     ContentSearch    Places
+       Access       Workspaces         SearchIndex     ContentSearch    Places
      (access.py)    (paths.py)         (index.py)      (contents.py)  (places.py)
+                    a Root each,       Survey          text of PDF,
+                    Catalog            (survey.py)     Word, Excel
+                    (catalog.py)                       (extract.py)
                                                         Thumbnails, Prober (media.py)
                                                         Office (office/)
 ```
+
+`Workspaces` holds a `Root` for each served folder and the `Catalog`, which
+maps the library's paths (`_projects/…`, `_workspaces/…`) to real folders.
 
 - **One process, standard library only.** `http.server.ThreadingHTTPServer`
   with HTTP/1.1 keep-alive, one thread per connection.
@@ -30,10 +36,10 @@ browser ──HTTP──> ThreadingHTTPServer ──> Handler (server.py)
 | URL | Serves |
 |---|---|
 | `/` | The app shell (`index.html`) |
-| `/#/<path>?line=&q=&t=&sheet=` | A view in the app. Routing is by the hash, so the server never confuses an app route with a file. |
+| `/#/<workspace>/<path>?line=&q=&t=&sheet=` | A view in the app. Routing is by the hash, so the server never confuses an app route with a file. With one served folder the workspace name is left out. Library paths start with `_projects/` or `_workspaces/`. |
 | `/<path>` | The raw file, as `http.server` would serve it, with range requests and ETags |
 | `/__bunko/static/...` | The app's own files |
-| `/__bunko/api/...` | JSON: `config`, `stat`, `list`, `search`, `grep`, `places`, `thumb`, `probe`, `office`, `office-part` |
+| `/__bunko/api/...` | JSON: `config`, `stat`, `list`, `search`, `grep`, `places`, `library`, `thumb`, `probe`, `office`, `office-part` |
 
 Keeping raw files at their natural paths is what lets served HTML reports load
 their own data and images, and lets `curl` keep working.
@@ -43,8 +49,10 @@ their own data and images, and lets `curl` keep working.
 `Root.resolve` is the single gate. It rejects `..`, null bytes, and encoded
 separators, hides dotfiles unless `--hidden` is set, and follows symlinks to
 check where they really land. Symlinks may leave the served folder (data often
-lives on another disk) but may not reach a dotfile. Listings, the name index,
-content search, and places all use the same rules.
+lives on another disk) but may not reach a dotfile. Credential files
+(`*.pem`, `*.key`, `id_rsa*`, `credentials*.json`, …) are hidden even with
+`--hidden`. Listings, the name index, content search, and places all use the
+same rules.
 
 ## Access
 
@@ -59,9 +67,17 @@ content search, and places all use the same rules.
   then lives in an `HttpOnly` cookie holding an HMAC of it, named by port. The
   token file is re-read when it changes, so rotation needs no restart.
 
-The only write endpoint, `POST /__bunko/api/places`, requires a custom header
-and a JSON content type, and checks `Sec-Fetch-Site`, which together stop
-cross-site requests.
+There are three write endpoints, and each requires a custom header and a JSON
+content type and checks `Sec-Fetch-Site`, which together stop cross-site
+requests:
+
+- `POST /__bunko/api/places`: a person's own recent files, favorites, and tags.
+- `POST /__bunko/api/workspaces`: stop serving a folder.
+- `POST /__bunko/api/library`: show a folder as a section of a project or
+  workspace, written to its `bunko.json` in the library.
+
+The last two are allowed only on a server this machine alone can reach, or for
+the server's owner (`--owner`, by default the first `--allow-user`).
 
 ## State Bunko keeps
 
@@ -72,18 +88,30 @@ Nothing is written to the served folder. `storage.py` decides where things go:
 | Access token | `~/.config/bunko/token` (mode 0600) |
 | Recent, favorites, tags | `~/.config/bunko/state/<hash of root>.json`, a section per user |
 | Thumbnails | `~/.cache/bunko/thumbs/`, keyed by path, mtime, and size |
+| Name index | `~/.cache/bunko/index/<pid>.<hash>.db`, an SQLite file per server, deleted when it stops |
+| Extracted text | `~/.cache/bunko/text/`: the text of PDF, Word, and Excel files, for content search |
+| Served folders | `~/.config/bunko/workspaces.json`, or `servers/<name>.json` for a named server |
+| Skill installs | `~/.config/bunko/skills.json`: extra Claude config folders to install `/bunko` into |
+| The library | `~/Bunko`: documents, notes, and experiments by project and workspace, written by `bunko doc` |
 | Service units | `~/.config/systemd/user/bunko-<name>.service` |
 | Running servers | `$XDG_RUNTIME_DIR/bunko/servers/<pid>.json` (or `~/.cache/bunko/run/`): folder, address, and public URL, for `bunko link`. Removed on exit; a stale one is dropped when its process or port is gone. |
 | Browser preferences | `localStorage`: theme, sidebar width, open folders, collapsed sections, viewer settings |
 
 ## Search
 
-- **Names:** a background walk builds a list of every path (up to two
-  million), refreshed when older than two minutes. Searches filter it in
-  memory and rank exact and prefix name matches first.
-- **Contents:** ripgrep with JSON output when installed, otherwise a Python
-  scan over the name index. Both have a time budget and result caps, and every
-  hit is re-checked against `Root.resolve`.
+- **Names:** a survey (`survey.py`) walks the served folders shallow first and
+  writes their paths to an SQLite file, rebuilt in the background when older
+  than two minutes. Crowded folders (over 1,000 entries) and collections (50
+  or more look-alike subfolders) are indexed by their subfolders' names but
+  not walked into, and a budget of two million names caps the rest. The file
+  also keeps a map of the folders. Searches rank exact and prefix name matches
+  first. With `--no-index` there's no file, and each search reads the disk for
+  a few seconds. See the [search design](Search-Design.md).
+- **Contents:** by kind of file (documents, data, code), the files come from
+  the index by extension; Everything walks the folders live. ripgrep with
+  JSON output when installed, otherwise a Python scan. PDF, Word, and Excel
+  are read through their cached text (`extract.py`). Both have a time budget
+  and result caps, and every hit is re-checked against `Root.resolve`.
 
 ## Office files
 
@@ -126,11 +154,13 @@ document's `word/` folder, under a sandboxing CSP.
 
 ## Testing
 
-- `tests/test_server.py`, `test_features.py`, and `test_office.py`: about 140
-  unit tests against real servers on loopback ports, including hostile inputs
-  (path tricks, entity bombs, oversized parts, cross-site writes).
-- `tests/e2e.py`: about 200 browser checks in Google Chrome over a generated
-  demo tree, with screenshots.
+- `tests/test_*.py`: 285 unit tests in ten files (the server, features,
+  Office files, the index, content kinds, workspaces, the library view, links,
+  and the document kit), many against real servers on loopback ports,
+  including hostile inputs (path tricks, entity bombs, oversized parts,
+  cross-site writes).
+- `tests/e2e.py`: 244 browser checks in Google Chrome over a generated demo
+  tree, with screenshots.
 - `tests/office_samples.py` writes valid `.docx` and `.xlsx` files from
   scratch. They were also checked against files written by pandoc,
   LibreOffice, and openpyxl.
@@ -144,6 +174,6 @@ document's `word/` folder, under a sandboxing CSP.
 | Read-only | Safe to point at real data; keeps the product focused. |
 | Tailscale identity as the recommended mode | Real per-person identity and HTTPS without running an auth system. |
 | Places stored on the server | They follow a person between devices, and survive clearing the browser. |
-| Office conversion on the server | Keeps the client simple, and the extracted text will feed content search and AI questions. |
+| Office conversion on the server | Keeps the client simple. The extracted text feeds content search (0.9.1) and will feed AI questions. |
 | ES modules instead of one script | Clear module boundaries without adding a build step. |
 | Own color palette and look | Bunko shouldn't imitate any particular product. |

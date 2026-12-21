@@ -52,6 +52,11 @@ heading of the section you're in sticks to the top. Deep in the tree, the
 shortcuts in one click. Opening something from Recent, Favorites, or a tag
 doesn't scroll the sidebar away from the list you clicked in.
 
+Below them come your library's **Workspaces** and **Projects**, with their
+folders, sections, and git worktrees; see
+[cli.md](cli.md#serving) and
+[documents.md](documents.md#the-library-projects-workspaces-and-experiments).
+
 Sections appear only when they have something in them. A file that's been
 deleted drops out of Recent, but stays in Favorites and tags, dimmed, in case
 it comes back (an unmounted disk, say).
@@ -90,6 +95,10 @@ names the codec.
 The search box (`Ctrl+K`) has two modes.
 
 **Names** matches file and folder names anywhere under the root as you type.
+Inside a crowded folder (over 1,000 entries) or a collection (dozens of
+similar subfolders, such as one per recording), only the subfolders' names are
+indexed, not every file in them; see
+[cli.md](cli.md#serving) for the details and `--no-index`.
 Every word must appear somewhere in the path, so `audit report html` finds
 `experiments/audit/report/index.html`. Exact and prefix name matches rank
 first. The index refreshes in the background when it's more than two minutes
@@ -287,7 +296,7 @@ Every view has its own URL, so you can bookmark it or send it to someone:
 | `/work/notes/plan.md` | The raw file, as `http.server` would serve it |
 
 Every path starts with its workspace's name: the folder Bunko serves, named
-after it. With several workspaces, the sidebar lists them under **Workspaces**
+after it. With several workspaces, the sidebar lists them under **Files**
 (hover one for its folder), and the search box can stay in the one you're in
 (**Only in**). A link without one, from before workspaces, opens in the first
 workspace, and a root-absolute link inside a served page (`/img/a.png`) stays in

@@ -72,7 +72,7 @@ bunko service install --name reports -- 8099 ~/reports          # as a systemd u
 ```
 
 [docs/deployment.md](https://github.com/ivanfarevalo/bunko/blob/main/docs/deployment.md) covers both, plus the optional tools
-that add thumbnails (ffmpeg) and fast content search (ripgrep).
+that add thumbnails (ffmpeg), fast content search (ripgrep), and PDF text search (pdftotext).
 
 ## Features
 
@@ -81,7 +81,9 @@ that add thumbnails (ffmpeg) and fast content search (ripgrep).
   between devices.
 - **Folder tree and search.** Find files by name (`Ctrl+K`) or search inside
   them (`Ctrl+Shift+F`, with [ripgrep](https://github.com/BurntSushi/ripgrep)
-  when installed). Content results open the file at the matching line.
+  when installed), in documents, data, code, or everything. PDF, Word, and
+  Excel files are searched by their text. Content results open the file at the
+  matching line.
 - **Markdown.** GitHub-flavored, with highlighted code, working relative links
   and images, and an optional outline beside the page.
 - **HTML pages** render with their own CSS, scripts, and relative assets, as
@@ -101,8 +103,9 @@ that add thumbnails (ffmpeg) and fast content search (ripgrep).
   proposal) as an HTML page in a consistent theme and folder layout, checks it,
   and hands you the link. Kinds, layouts, and themes are yours to change.
 - **Your projects, in one place.** The sidebar shows your workspaces and
-  projects: each project's documents, and its repository's checkouts, every
-  git worktree included.
+  projects: each one's folders (documents, notes, experiments, linked data),
+  the ones you made sections with their own icons, and each repository's
+  checkouts, every git worktree included.
 - **Links from the command line.** `bunko link report.html` prints the URL
   that opens it, so scripts and AI agents can hand you a clickable link.
 - **Access control.** Tailscale identity (recommended) or an access token.
@@ -115,8 +118,8 @@ that add thumbnails (ffmpeg) and fast content search (ripgrep).
 
 ## Security
 
-Bunko never changes the folder it serves, hides dotfiles (including through
-symlinks), and refuses path tricks. **By default it listens only on this
+Bunko never changes the folder it serves, hides dotfiles and credential files
+(including through symlinks), and refuses path tricks. **By default it listens only on this
 machine** (`127.0.0.1`). Reaching it from elsewhere is a choice you make:
 
 | Setup | Who gets in | Transport |

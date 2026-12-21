@@ -13,6 +13,12 @@ contract: files stay at their natural URLs, so `curl`, `wget`, and links inside
 served HTML keep working. It needs only Python, with no packages to install,
 and it never writes to the folder it serves.
 
+It is also a document kit for AI agents. The `/bunko` skill and the
+`bunko doc` command let an agent such as Claude Code write reports, status
+updates, and explainers as HTML in your own theme and layout. They go in a
+library folder (`~/Bunko`), grouped by project (recognized from git) and by
+workspace, and Bunko shows them in its sidebar next to the files.
+
 ## Who it's for
 
 People who need to *read* files that live somewhere else, usually a remote
@@ -34,7 +40,8 @@ machine:
   data, and easy to approve for a team. Editing would turn it into a wiki or a
   CMS, which is a different and crowded product.
 - **Not a sync or upload tool.** It reads files where they already are. There's
-  no import step and no database.
+  no import step and no database to set up (the name index is a throwaway
+  cache).
 - **Not a hosted service.** It runs on your machine or server, and nothing
   leaves it unless you set up a model provider for the planned AI features.
 

@@ -18,9 +18,13 @@ This page covers the ways to reach it from elsewhere, strongest first.
 These apply in every mode:
 
 - **The served folder is never changed.** There's no upload, edit, or delete.
-  The one write Bunko accepts is to your own recent files, favorites, and tags,
-  which it keeps in `~/.config/bunko/state/`, outside the served folder. Every
-  other `POST`, and every `PUT` and `DELETE`, returns 501.
+  Bunko accepts three writes, none of them to a served folder: your own recent
+  files, favorites, and tags (in `~/.config/bunko/state/`); stopping serving a
+  folder (below); and making a folder a section of a project or workspace,
+  which changes only that project's or workspace's `bunko.json` in your
+  library (`~/Bunko`), and only for the server's owner or on a server this
+  machine alone reaches. (If you serve `~/Bunko` itself, that file is in a
+  served folder.) Every other `POST`, and every `PUT` and `DELETE`, returns 501.
 - **What a server serves is changed only from your own machine.** `bunko
   FOLDER` adds a workspace by writing your saved list
   (`~/.config/bunko/workspaces.json`, readable only by you), which the server
@@ -57,7 +61,9 @@ These apply in every mode:
   never served.
 - **Paths can't escape** with `..`, encoded slashes, or null bytes.
 - **Search follows the same rules.** Name and content search apply the same
-  checks as file requests, so they can't reveal hidden files either.
+  checks as file requests, so they can't reveal hidden files either. Their
+  caches (the name index in `~/.cache/bunko/index/` and the text of PDF and
+  Office files in `~/.cache/bunko/text/`) are readable only by you.
 - **Markdown is sanitized** before rendering, and the app runs under a strict
   Content Security Policy.
 - **Word and Excel files are parsed as untrusted.** XML with a DTD is refused,

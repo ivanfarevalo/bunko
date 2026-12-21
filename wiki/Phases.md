@@ -75,13 +75,13 @@ and openpyxl found four bugs (list numbering across numbering instances, code
 styles, doubled footnote superscripts, repeated bookmark ids), all now covered
 by tests.
 
-## Phase 4: A maintained project (in progress, from 2026-11-24)
+## Phase 4: A maintained project (0.3.0, 2026-11-24 to 2026-11-26)
 
 **Why.** Bunko is meant to be an open-source project others can use and
 contribute to. That needs a repository, a development setup, and code that is
 easy to read and change.
 
-**Delivered so far.**
+**Delivered.**
 
 - Its own Git repository.
 - uv for the environment, ruff for Python, Biome for JavaScript and CSS, and
@@ -204,12 +204,30 @@ Projects sections above Files, with each project's Documents and Worktrees (its
 repository's checkouts), named groupings drawn apart from real folders, and
 links into the library from `bunko link` and `bunko doc`.
 
-**Next.** Set up a team's reports with a video player
-(a folder-scoped theme and guideline), test the new-user path on a fresh
-machine, and on to `bundle`, the Reports sidebar section, and the Claude Code
-plugin.
+**0.9.1** (2026-12-09): search that fits in a few megabytes. The name index
+moved from memory to an SQLite file per server, built by a survey that walks
+shallow folders first and indexes crowded folders and collections by their
+subfolders' names only: on 2.4 million files, about 40 MB of memory instead
+of 1.9 GB. Content search reads kinds of file (Documents, Data, Code,
+Everything), PDF, Word, and Excel included, and `--no-index` keeps no index.
+The sidebar lists every workspace and reads like a menu, and a workspace's
+folders live in its `folders/` in the library, with any of them shown as a
+section with an icon. See [Search design](Search-Design.md).
+**0.9.2** (2026-12-09): `bunko skill install --claude-dir DIR` installs
+`/bunko` into a second Claude Code config folder too, and remembers it.
+**0.10.0** (2026-12-18): projects take the shape workspaces have. A project's
+documents, notes, and experiments live in its `folders/`, with its settings
+above, out of sight. Projects link folders and have sections
+(`bunko doc project --link`, `--section`). Older projects keep working until
+`--to-folders` moves them, and links to their old addresses still open the
+moved files.
+
+**Next.** A security review, then `bunko service` on macOS. `bundle`, the
+Reports sidebar section, and the Claude Code plugin are in the
+[Roadmap](Roadmap.md)'s backlog.
 
 ## What comes next
 
-See the [Roadmap](Roadmap.md) for the next phases: a companion for AI agents,
-"ask your files", and team use.
+See the [Roadmap](Roadmap.md) for the next steps (a security review, then
+`bunko service` on macOS) and the phases after: "ask your files" and team
+use.
